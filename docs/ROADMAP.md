@@ -23,6 +23,10 @@
 - [ ] Transfer history and integrity checks.
 
 ## Phase 3 — device experience
+- [x] Separate Android TV home launcher with saved themes, photo wallpaper and ambient motion.
+- [x] Phone-side one-action install of the bundled launcher over authorized ADB.
+- [ ] Physical validation of default-home selection and D-pad navigation on Jio JMSB200A.
+- [ ] Additional TV home layouts, widget row and app pinning.
 - [ ] Remember multiple STB profiles.
 - [ ] Local network discovery with clear user consent and bounded scanning.
 - [ ] Storage usage view and file sorting.

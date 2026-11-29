@@ -268,6 +268,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun installNovaHome() {
+        runTask("Installing Nova Home on the TV…") {
+            mutableState.update { it.copy(installProgress = 0f, installStatus = "Preparing Nova Home…") }
+            val settingsOpened = repository.installNovaHome { progress, message ->
+                mutableState.update {
+                    it.copy(
+                        installProgress = progress,
+                        installStatus = message.ifBlank { "Installing Nova Home…" }
+                    )
+                }
+            }
+            mutableState.update {
+                it.copy(
+                    installProgress = 100f,
+                    installStatus = "Nova Home installed.",
+                    statusMessage = if (settingsOpened) {
+                        "Nova Home installed. Select Nova Home in the TV's Home app settings to make it your home screen."
+                    } else {
+                        "Nova Home installed. Open TV Settings > Apps > Default apps > Home app and select Nova Home."
+                    }
+                )
+            }
+        }
+    }
+
     fun installApk(uri: Uri) {
         runTask("Installing APK…") {
             mutableState.update { it.copy(installProgress = 0f, installStatus = "Preparing APK…") }

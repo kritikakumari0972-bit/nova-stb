@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    name: Unit tests and debug APK
+    name: Unit tests and debug APKs
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -38,18 +38,20 @@ jobs:
           gradle-version: "9.6.0"
 
       - name: Run unit tests
-        run: gradle --no-daemon :app:testDebugUnitTest
+        run: gradle --no-daemon :app:testDebugUnitTest :tvhome:testDebugUnitTest
 
-      - name: Assemble debug APK
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Assemble Android apps
+        run: gradle --no-daemon :app:assembleDebug :tvhome:assembleDebug
 
       - name: Run Android lint
-        run: gradle --no-daemon :app:lintDebug
+        run: gradle --no-daemon :app:lintDebug :tvhome:lintDebug
 
-      - name: Upload debug APK
+      - name: Upload debug APKs
         uses: actions/upload-artifact@v4
         with:
-          name: NovaSTB-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: NovaSTB-and-NovaHome-debug-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            tvhome/build/outputs/apk/debug/tvhome-debug.apk
           if-no-files-found: error
           retention-days: 14

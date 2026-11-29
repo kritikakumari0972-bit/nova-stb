@@ -24,6 +24,10 @@ For TLS wireless debugging:
 
 Some vendor STB firmware exposes only legacy ADB TCP, not Android's TLS wireless-pairing UI. In that case the TLS flow will not work.
 
+## Nova Home launcher compatibility
+
+Nova Home is a separate Android application that declares the standard HOME, DEFAULT and Leanback launcher categories. It can be installed only when the target already permits user-app installation over an authorized ADB session. Android TV-style devices that support third-party Home apps may allow the user to select Nova Home in Home app settings. Vendor firmware can hide this selector, prohibit alternate launchers, or continue to force its own shell; in that case Nova Home may remain installable but cannot replace the TV's default home screen through this app. It does not reskin OEM Settings, the status bar or protected system panels. D-pad navigation, app visibility and wallpaper-provider behavior still need physical testing on each target model.
+
 ## File access
 
 The first release deliberately browses only /sdcard shared storage. ADB permissions and the target Android version determine which entries are visible. App-private directories and protected partitions are outside the feature scope.

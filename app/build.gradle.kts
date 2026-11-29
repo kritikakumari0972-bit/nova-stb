@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val generatedNovaHomeAssets = layout.buildDirectory.dir("generated/nova-home-assets")
+val bundleNovaHomeApk by tasks.registering(Copy::class) {
+    dependsOn(":tvhome:assembleDebug")
+    from(project(":tvhome").layout.buildDirectory.file("outputs/apk/debug/tvhome-debug.apk"))
+    into(generatedNovaHomeAssets)
+    rename { "novahome.apk" }
+}
+
 android {
     namespace = "com.nova.stb"
     compileSdk = 36
@@ -18,6 +26,7 @@ android {
         compose = true
         buildConfig = true
     }
+    sourceSets.getByName("main").assets.srcDir(generatedNovaHomeAssets)
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -27,6 +36,10 @@ android {
         "META-INF/LICENSE*",
         "META-INF/NOTICE*"
     )
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(bundleNovaHomeApk)
 }
 
 kotlin {
