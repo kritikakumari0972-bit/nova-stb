@@ -4,7 +4,7 @@ plugins {
 }
 
 val generatedNovaHomeAssets = layout.buildDirectory.dir("generated/nova-home-assets")
-val bundleNovaHomeApk by tasks.registering(Copy::class) {
+val bundleNovaHomeApk = tasks.register<Copy>("bundleNovaHomeApk") {
     dependsOn(":tvhome:assembleDebug")
     from(project(":tvhome").layout.buildDirectory.file("outputs/apk/debug/tvhome-debug.apk"))
     into(generatedNovaHomeAssets)
@@ -26,7 +26,8 @@ android {
         compose = true
         buildConfig = true
     }
-    sourceSets.getByName("main").assets.srcDir(generatedNovaHomeAssets)
+    // Pass a concrete directory to AGP; preBuild below wires the generating task explicitly.
+    sourceSets.getByName("main").assets.srcDir(generatedNovaHomeAssets.get().asFile)
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
