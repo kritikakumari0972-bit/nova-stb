@@ -170,7 +170,7 @@ class StbRepository(context: Context) {
             ?: throw IOException("Android could not open the selected file.")
 
         onProgress(0L, totalBytes)
-        try {
+        return try {
             input.use {
                 requireClient().sync.push(it, temporaryPath) { bytesDone ->
                     onProgress(bytesDone, totalBytes)
@@ -369,7 +369,7 @@ class StbRepository(context: Context) {
             if (idColumn < 0 || nameColumn < 0 || mimeColumn < 0) {
                 throw IOException("The selected document provider returned incomplete folder information.")
             }
-            buildList {
+            buildList<Triple<String, String, Boolean>> {
                 while (cursor.moveToNext()) {
                     val id = cursor.getString(idColumn)
                     val name = cursor.getString(nameColumn)
