@@ -216,6 +216,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun downloadPendingTo(uri: Uri) {
         val path = mutableState.value.pendingDownloadPath ?: return
+        mutableState.update { it.copy(pendingDownloadPath = null) }
         val fileName = path.substringAfterLast('/').ifBlank { "file" }
         runTask("Downloading $fileName…") {
             mutableState.update {
@@ -243,6 +244,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun downloadFolderPendingTo(treeUri: Uri) {
         val path = mutableState.value.pendingDownloadFolderPath ?: return
+        mutableState.update { it.copy(pendingDownloadFolderPath = null) }
         runTask("Preparing folder download…") {
             mutableState.update {
                 it.copy(transferProgress = TransferProgressState("Scanning STB folder", 0L, null))

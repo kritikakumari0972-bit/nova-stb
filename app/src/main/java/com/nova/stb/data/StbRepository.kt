@@ -149,16 +149,17 @@ class StbRepository(context: Context) {
         remoteDirectory: String,
         onProgress: (bytesDone: Long, totalBytes: Long?) -> Unit
     ): String = withContext(Dispatchers.IO) {
-        uploadIntoDirectory(uri, remoteDirectory, onProgress)
+        uploadIntoDirectory(uri, remoteDirectory, onProgress = onProgress)
     }
 
     private suspend fun uploadIntoDirectory(
         uri: Uri,
         remoteDirectory: String,
+        fileNameOverride: String? = null,
         onProgress: (bytesDone: Long, totalBytes: Long?) -> Unit
     ): String {
         val safeDirectory = RemotePath.normalize(remoteDirectory)
-        val name = displayName(uri)
+        val name = fileNameOverride ?: displayName(uri)
         val destination = RemotePath.child(safeDirectory, name)
         val temporaryPath = RemotePath.child(
             safeDirectory,
@@ -232,7 +233,7 @@ class StbRepository(context: Context) {
             currentCoroutineContext().ensureActive()
             val source = item.uri ?: throw IOException("A selected folder item could not be opened.")
             val parent = RemotePath.parent(item.path)
-            uploadIntoDirectory(source, parent) { bytesDone, totalBytes ->
+            uploadIntoDirectory(source, parent, fileNameOverride = item.name) { bytesDone, totalBytes ->
                 onProgress(
                     FolderTransferProgress(
                         currentFile = item.name,
