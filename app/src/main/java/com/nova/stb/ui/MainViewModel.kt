@@ -45,7 +45,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     connected = true,
                     deviceInfo = info,
-                    statusMessage = "Connected to \${info.manufacturer} \${info.model}."
+                    statusMessage = "Connected to ${info.manufacturer} ${info.model}."
                 )
             }
             loadFilesAfterConnect()
@@ -75,7 +75,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     connected = true,
                     deviceInfo = info,
-                    statusMessage = "Secure connection established with \${info.model}."
+                    statusMessage = "Secure connection established with ${info.model}."
                 )
             }
             loadFilesAfterConnect()
@@ -89,7 +89,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             .onFailure { error ->
                 mutableState.update {
-                    it.copy(statusMessage = "Connected. Shared storage listing unavailable: \${error.message}")
+                    it.copy(statusMessage = "Connected. Shared storage listing unavailable: ${error.message}")
                 }
             }
     }
@@ -122,7 +122,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val path = mutableState.value.currentPath
         runTask("Reading $path…") {
             val files = repository.listFiles(path)
-            mutableState.update { it.copy(remoteFiles = files, statusMessage = "Loaded \${files.size} items from $path.") }
+            mutableState.update { it.copy(remoteFiles = files, statusMessage = "Loaded ${files.size} items from $path.") }
         }
     }
 
@@ -130,7 +130,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runTask("Opening folder…") {
             val safePath = RemotePath.normalize(path)
             val files = repository.listFiles(safePath)
-            mutableState.update { it.copy(currentPath = safePath, remoteFiles = files, statusMessage = "Opened \${safePath}.") }
+            mutableState.update { it.copy(currentPath = safePath, remoteFiles = files, statusMessage = "Opened ${safePath}.") }
         }
     }
 
@@ -296,7 +296,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshApps() {
         runTask("Reading installed user apps…") {
             val apps = repository.listUserApps()
-            mutableState.update { it.copy(userApps = apps, statusMessage = "Found \${apps.size} user-installed apps.") }
+            mutableState.update { it.copy(userApps = apps, statusMessage = "Found ${apps.size} user-installed apps.") }
         }
     }
 
@@ -376,7 +376,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (modelClass.isAssignableFrom(MainViewModel::class.java)) {
                 return MainViewModel(application) as T
             }
-            throw IllegalArgumentException("Unknown ViewModel class: \${modelClass.name}")
+            throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
     }
 }
