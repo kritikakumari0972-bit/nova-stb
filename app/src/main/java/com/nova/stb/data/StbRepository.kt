@@ -2,11 +2,14 @@ package com.nova.stb.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import io.github.rhythmcache.adb.AdbClient
 import io.github.rhythmcache.adb.FileKeyProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,6 +29,21 @@ data class RemoteEntry(
     val name: String,
     val path: String,
     val isDirectory: Boolean
+)
+
+data class FolderTransferProgress(
+    val currentFile: String,
+    val completedFiles: Int,
+    val totalFiles: Int,
+    val bytesTransferred: Long,
+    val totalBytes: Long?
+)
+
+private data class FolderItem(
+    val name: String,
+    val path: String,
+    val isDirectory: Boolean,
+    val uri: Uri? = null
 )
 
 /** One authenticated ADB session. Its key is kept in app-private, no-backup storage. */
@@ -108,7 +126,7 @@ class StbRepository(context: Context) {
 
     suspend fun listFiles(path: String): List<RemoteEntry> = withContext(Dispatchers.IO) {
         val safePath = RemotePath.normalize(path)
-        val result = requireClient().shell("ls -1p ${shellQuote(safePath)}")
+        val result = requireClient().shell("ls -1p " + shellQuote(safePath))
         if (!result.isSuccess) {
             throw IOException(result.stderrText.ifBlank { result.stdoutText.ifBlank { "Unable to list this folder." } })
         }
@@ -131,11 +149,20 @@ class StbRepository(context: Context) {
         remoteDirectory: String,
         onProgress: (bytesDone: Long, totalBytes: Long?) -> Unit
     ): String = withContext(Dispatchers.IO) {
+        uploadIntoDirectory(uri, remoteDirectory, onProgress)
+    }
+
+    private suspend fun uploadIntoDirectory(
+        uri: Uri,
+        remoteDirectory: String,
+        onProgress: (bytesDone: Long, totalBytes: Long?) -> Unit
+    ): String {
+        val safeDirectory = RemotePath.normalize(remoteDirectory)
         val name = displayName(uri)
-        val destination = RemotePath.child(remoteDirectory, name)
+        val destination = RemotePath.child(safeDirectory, name)
         val temporaryPath = RemotePath.child(
-            remoteDirectory,
-            ".novastb-upload-${UUID.randomUUID()}.part"
+            safeDirectory,
+            ".novastb-upload-" + UUID.randomUUID() + ".part"
         )
         val totalBytes = contentSize(uri)
         val input = appContext.contentResolver.openInputStream(uri)
@@ -149,7 +176,7 @@ class StbRepository(context: Context) {
                 }
             }
             val moveResult = requireClient().shell(
-                "mv -f ${shellQuote(temporaryPath)} ${shellQuote(destination)}"
+                "mv -f " + shellQuote(temporaryPath) + " " + shellQuote(destination)
             )
             if (!moveResult.isSuccess) {
                 throw IOException(
@@ -162,10 +189,258 @@ class StbRepository(context: Context) {
         } catch (error: Throwable) {
             withContext(NonCancellable) {
                 runCatching {
-                    requireClient().shell("rm -f ${shellQuote(temporaryPath)}")
+                    requireClient().shell("rm -f " + shellQuote(temporaryPath))
                 }
             }
             throw error
+        }
+    }
+
+    /**
+     * Uploads a SAF-selected folder. The traversal plan is capped and every file is
+     * transferred sequentially so the single ADB sync stream is never used concurrently.
+     */
+    suspend fun uploadFolder(
+        treeUri: Uri,
+        remoteDirectory: String,
+        onProgress: (FolderTransferProgress) -> Unit
+    ): Int = withContext(Dispatchers.IO) {
+        val safeParent = RemotePath.normalize(remoteDirectory)
+        val rootDocumentId = DocumentsContract.getTreeDocumentId(treeUri)
+        val rootName = readDocumentDisplayName(treeUri, rootDocumentId)
+        val remoteRoot = RemotePath.child(safeParent, rootName)
+        val items = mutableListOf<FolderItem>()
+        collectLocalFolderItems(treeUri, rootDocumentId, remoteRoot, depth = 0, output = items)
+
+        val directories = buildList {
+            add(remoteRoot)
+            items.filter { it.isDirectory }.forEach { add(it.path) }
+        }
+        directories.distinct().forEach { directory ->
+            currentCoroutineContext().ensureActive()
+            val result = requireClient().shell("mkdir -p " + shellQuote(directory))
+            if (!result.isSuccess) {
+                throw IOException(
+                    result.stderrText.ifBlank { "Could not create remote folder " + directory + "." }
+                )
+            }
+        }
+
+        val files = items.filterNot { it.isDirectory }
+        onProgress(FolderTransferProgress("Preparing folder", 0, files.size, 0L, null))
+        files.forEachIndexed { index, item ->
+            currentCoroutineContext().ensureActive()
+            val source = item.uri ?: throw IOException("A selected folder item could not be opened.")
+            val parent = RemotePath.parent(item.path)
+            uploadIntoDirectory(source, parent) { bytesDone, totalBytes ->
+                onProgress(
+                    FolderTransferProgress(
+                        currentFile = item.name,
+                        completedFiles = index,
+                        totalFiles = files.size,
+                        bytesTransferred = bytesDone,
+                        totalBytes = totalBytes
+                    )
+                )
+            }
+            onProgress(
+                FolderTransferProgress(
+                    currentFile = item.name,
+                    completedFiles = index + 1,
+                    totalFiles = files.size,
+                    bytesTransferred = 0L,
+                    totalBytes = null
+                )
+            )
+        }
+        files.size
+    }
+
+    /**
+     * Downloads a remote folder into a new folder inside a SAF-selected destination.
+     * Each file is staged in app cache and copied only after its remote read succeeds.
+     */
+    suspend fun downloadFolder(
+        remoteDirectory: String,
+        destinationTreeUri: Uri,
+        onProgress: (FolderTransferProgress) -> Unit
+    ): Int = withContext(Dispatchers.IO) {
+        val safeRoot = RemotePath.normalize(remoteDirectory)
+        val rootStat = requireClient().sync.stat(safeRoot)
+        require(rootStat.isDirectory) { "Choose a folder to download." }
+
+        val items = mutableListOf<FolderItem>()
+        collectRemoteFolderItems(safeRoot, depth = 0, output = items)
+        val files = items.filterNot { it.isDirectory }
+        val treeRootId = DocumentsContract.getTreeDocumentId(destinationTreeUri)
+        val rootName = safeRoot.substringAfterLast('/').ifBlank { "STB-folder" }
+        val rootDocument = DocumentsContract.createDocument(
+            appContext.contentResolver,
+            DocumentsContract.buildDocumentUriUsingTree(destinationTreeUri, treeRootId),
+            DocumentsContract.Document.MIME_TYPE_DIR,
+            rootName
+        ) ?: throw IOException("The selected phone location cannot create folders.")
+
+        val documentIds = mutableMapOf(
+            safeRoot to DocumentsContract.getDocumentId(rootDocument)
+        )
+        items.filter { it.isDirectory }.forEach { item ->
+            currentCoroutineContext().ensureActive()
+            val parentPath = RemotePath.parent(item.path)
+            val parentId = documentIds[parentPath]
+                ?: throw IOException("The folder structure is incomplete at " + parentPath + ".")
+            val childDocument = DocumentsContract.createDocument(
+                appContext.contentResolver,
+                DocumentsContract.buildDocumentUriUsingTree(destinationTreeUri, parentId),
+                DocumentsContract.Document.MIME_TYPE_DIR,
+                item.name
+            ) ?: throw IOException("Could not create folder " + item.name + " on the phone.")
+            documentIds[item.path] = DocumentsContract.getDocumentId(childDocument)
+        }
+
+        onProgress(FolderTransferProgress("Preparing folder", 0, files.size, 0L, null))
+        files.forEachIndexed { index, item ->
+            currentCoroutineContext().ensureActive()
+            val parentId = documentIds[RemotePath.parent(item.path)]
+                ?: throw IOException("The destination folder for " + item.name + " is missing.")
+            val destination = DocumentsContract.createDocument(
+                appContext.contentResolver,
+                DocumentsContract.buildDocumentUriUsingTree(destinationTreeUri, parentId),
+                mimeTypeFor(item.name),
+                item.name
+            ) ?: throw IOException("Could not create " + item.name + " on the phone.")
+            try {
+                download(item.path, destination) { bytesDone, totalBytes ->
+                    onProgress(
+                        FolderTransferProgress(
+                            currentFile = item.name,
+                            completedFiles = index,
+                            totalFiles = files.size,
+                            bytesTransferred = bytesDone,
+                            totalBytes = totalBytes
+                        )
+                    )
+                }
+            } catch (error: Throwable) {
+                withContext(NonCancellable) {
+                    runCatching {
+                        DocumentsContract.deleteDocument(appContext.contentResolver, destination)
+                    }
+                }
+                throw error
+            }
+            onProgress(
+                FolderTransferProgress(
+                    currentFile = item.name,
+                    completedFiles = index + 1,
+                    totalFiles = files.size,
+                    bytesTransferred = 0L,
+                    totalBytes = null
+                )
+            )
+        }
+        files.size
+    }
+
+    private suspend fun collectLocalFolderItems(
+        treeUri: Uri,
+        directoryDocumentId: String,
+        remoteDirectory: String,
+        depth: Int,
+        output: MutableList<FolderItem>
+    ) {
+        FolderTransferLimits.requireDepth(depth)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, directoryDocumentId)
+        val children = appContext.contentResolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            ),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            if (idColumn < 0 || nameColumn < 0 || mimeColumn < 0) {
+                throw IOException("The selected document provider returned incomplete folder information.")
+            }
+            buildList {
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(idColumn)
+                    val name = cursor.getString(nameColumn)
+                    val mime = cursor.getString(mimeColumn)
+                    if (!id.isNullOrBlank() && !name.isNullOrBlank() && name != "." && name != "..") {
+                        add(Triple(id, name, mime == DocumentsContract.Document.MIME_TYPE_DIR))
+                    }
+                }
+            }
+        } ?: throw IOException("Android could not read the selected folder.")
+
+        children.forEach { (documentId, name, isDirectory) ->
+            currentCoroutineContext().ensureActive()
+            FolderTransferLimits.requireEntryCapacity(output.size)
+            val remotePath = RemotePath.child(remoteDirectory, name)
+            val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+            output += FolderItem(name, remotePath, isDirectory, if (isDirectory) null else childUri)
+            if (isDirectory) {
+                collectLocalFolderItems(
+                    treeUri,
+                    documentId,
+                    remotePath,
+                    depth + 1,
+                    output
+                )
+            }
+        }
+    }
+
+    private suspend fun collectRemoteFolderItems(
+        remoteDirectory: String,
+        depth: Int,
+        output: MutableList<FolderItem>
+    ) {
+        FolderTransferLimits.requireDepth(depth)
+        listFiles(remoteDirectory).forEach { entry ->
+            currentCoroutineContext().ensureActive()
+            FolderTransferLimits.requireEntryCapacity(output.size)
+            output += FolderItem(entry.name, entry.path, entry.isDirectory)
+            if (entry.isDirectory) {
+                collectRemoteFolderItems(entry.path, depth + 1, output)
+            }
+        }
+    }
+
+    private fun readDocumentDisplayName(treeUri: Uri, documentId: String): String {
+        val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+        return appContext.contentResolver.query(
+            documentUri,
+            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            if (nameColumn >= 0 && cursor.moveToFirst()) {
+                cursor.getString(nameColumn)?.takeIf { it.isNotBlank() }
+            } else null
+        } ?: throw IOException("Android could not read the selected folder name.")
+    }
+
+    private fun mimeTypeFor(fileName: String): String {
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        return when (extension) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "mp4" -> "video/mp4"
+            "mp3" -> "audio/mpeg"
+            "pdf" -> "application/pdf"
+            "txt" -> "text/plain"
+            else -> "application/octet-stream"
         }
     }
 
@@ -290,7 +565,7 @@ class StbRepository(context: Context) {
     }
 
     private fun shellQuote(value: String): String =
-        "'" + value.replace("'".toRegex(), """'"'"'""") + "'"
+        "'" + value.replace("'".toRegex(), """'"'""") + "'"
 
     private fun isValidPackageName(value: String): Boolean {
         val segments = value.split('.')

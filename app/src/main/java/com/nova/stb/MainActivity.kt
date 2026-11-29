@@ -108,6 +108,13 @@ private fun NovaStbScreen(viewModel: MainViewModel) {
     val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.uploadFile(uri)
     }
+    val uploadFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.uploadFolder(uri)
+    }
+    val downloadFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.downloadFolderPendingTo(uri)
+        else viewModel.cancelPendingFolderDownload()
+    }
     val downloadPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
@@ -118,6 +125,9 @@ private fun NovaStbScreen(viewModel: MainViewModel) {
         state.pendingDownloadPath?.let { path ->
             downloadPicker.launch(path.substringAfterLast('/').ifBlank { "download.bin" })
         }
+    }
+    LaunchedEffect(state.pendingDownloadFolderPath) {
+        if (state.pendingDownloadFolderPath != null) downloadFolderPicker.launch(null)
     }
 
     Scaffold(
@@ -149,7 +159,12 @@ private fun NovaStbScreen(viewModel: MainViewModel) {
             when (state.tab) {
                 AppTab.CONNECT -> ConnectScreen(viewModel, state)
                 AppTab.INSTALL -> InstallScreen(state) { apkPicker.launch(arrayOf("*/*")) }
-                AppTab.FILES -> FilesScreen(viewModel, state) { uploadPicker.launch(arrayOf("*/*")) }
+                AppTab.FILES -> FilesScreen(
+                    viewModel = viewModel,
+                    state = state,
+                    chooseUpload = { uploadPicker.launch(arrayOf("*/*")) },
+                    chooseUploadFolder = { uploadFolderPicker.launch(null) }
+                )
                 AppTab.APPS -> AppsScreen(viewModel, state)
                 AppTab.DEVICE -> DeviceScreen(viewModel, state)
             }
@@ -259,7 +274,9 @@ private fun StatusPanel(state: MainUiState, onCancel: () -> Unit) {
                 ) {
                     Text(transfer.label, color = NovaMint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (fraction != null) "${(fraction * 100).toInt()}%"
+                        if (transfer.totalItems != null && transfer.totalItems > 0) {
+                            "${transfer.completedItems ?: 0} / ${transfer.totalItems} files"
+                        } else if (fraction != null) "${(fraction * 100).toInt()}%"
                         else formatBytes(transfer.bytesTransferred),
                         color = NovaMuted,
                         fontSize = 10.sp
@@ -424,8 +441,16 @@ private fun InstallScreen(state: MainUiState, chooseApk: () -> Unit) {
 }
 
 @Composable
-private fun FilesScreen(viewModel: MainViewModel, state: MainUiState, chooseUpload: () -> Unit) {
-    Panel("STB file manager", "Browse shared storage visible to the ADB shell. Private app data and protected partitions are not exposed.") {
+private fun FilesScreen(
+    viewModel: MainViewModel,
+    state: MainUiState,
+    chooseUpload: () -> Unit,
+    chooseUploadFolder: () -> Unit
+) {
+    Panel(
+        "STB file manager",
+        "Browse shared storage visible to the ADB shell. Folder jobs process up to 250 items sequentially."
+    ) {
         Text(state.currentPath, color = NovaMint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
@@ -436,14 +461,22 @@ private fun FilesScreen(viewModel: MainViewModel, state: MainUiState, chooseUplo
                 onClick = viewModel::refreshFiles,
                 enabled = state.connected && !state.busy
             ) { Text("Refresh") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
                 onClick = chooseUpload,
                 enabled = state.connected && !state.busy,
+                modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = NovaPrimary,
                     contentColor = Color(0xFF10162A)
                 )
-            ) { Text("Upload") }
+            ) { Text("Upload file") }
+            OutlinedButton(
+                onClick = chooseUploadFolder,
+                enabled = state.connected && !state.busy,
+                modifier = Modifier.weight(1f)
+            ) { Text("Upload folder") }
         }
         if (!state.connected) {
             Text("Connect to the STB to browse files.", color = NovaMuted, fontSize = 12.sp)
@@ -455,6 +488,7 @@ private fun FilesScreen(viewModel: MainViewModel, state: MainUiState, chooseUplo
                     entry = entry,
                     onOpen = { viewModel.openDirectory(entry.path) },
                     onDownload = { viewModel.requestDownload(entry.path) },
+                    onDownloadFolder = { viewModel.requestFolderDownload(entry.path) },
                     enabled = !state.busy
                 )
             }
@@ -467,6 +501,7 @@ private fun RemoteFileRow(
     entry: RemoteEntry,
     onOpen: () -> Unit,
     onDownload: () -> Unit,
+    onDownloadFolder: () -> Unit,
     enabled: Boolean
 ) {
     Card(
@@ -492,6 +527,7 @@ private fun RemoteFileRow(
             }
             if (entry.isDirectory) {
                 TextButton(onClick = onOpen, enabled = enabled) { Text("Open") }
+                TextButton(onClick = onDownloadFolder, enabled = enabled) { Text("Save folder") }
             } else {
                 TextButton(onClick = onDownload, enabled = enabled) { Text("Save") }
             }

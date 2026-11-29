@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.nova.stb.data.FolderTransferProgress
 import com.nova.stb.data.RemotePath
 import com.nova.stb.data.StbRepository
 import kotlinx.coroutines.CancellationException
@@ -44,7 +45,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     connected = true,
                     deviceInfo = info,
-                    statusMessage = "Connected to ${info.manufacturer} ${info.model}."
+                    statusMessage = "Connected to \${info.manufacturer} \${info.model}."
                 )
             }
             loadFilesAfterConnect()
@@ -74,7 +75,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     connected = true,
                     deviceInfo = info,
-                    statusMessage = "Secure connection established with ${info.model}."
+                    statusMessage = "Secure connection established with \${info.model}."
                 )
             }
             loadFilesAfterConnect()
@@ -88,7 +89,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             .onFailure { error ->
                 mutableState.update {
-                    it.copy(statusMessage = "Connected. Shared storage listing unavailable: ${error.message}")
+                    it.copy(statusMessage = "Connected. Shared storage listing unavailable: \${error.message}")
                 }
             }
     }
@@ -102,6 +103,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 remoteFiles = emptyList(),
                 userApps = emptyList(),
                 pendingDownloadPath = null,
+                pendingDownloadFolderPath = null,
                 statusMessage = "Disconnected."
             )
         }
@@ -120,7 +122,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val path = mutableState.value.currentPath
         runTask("Reading $path…") {
             val files = repository.listFiles(path)
-            mutableState.update { it.copy(remoteFiles = files, statusMessage = "Loaded ${files.size} items from $path.") }
+            mutableState.update { it.copy(remoteFiles = files, statusMessage = "Loaded \${files.size} items from $path.") }
         }
     }
 
@@ -128,7 +130,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runTask("Opening folder…") {
             val safePath = RemotePath.normalize(path)
             val files = repository.listFiles(safePath)
-            mutableState.update { it.copy(currentPath = safePath, remoteFiles = files, statusMessage = "Opened $safePath.") }
+            mutableState.update { it.copy(currentPath = safePath, remoteFiles = files, statusMessage = "Opened \${safePath}.") }
         }
     }
 
@@ -162,6 +164,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun uploadFolder(treeUri: Uri) {
+        val directory = mutableState.value.currentPath
+        runTask("Preparing folder upload…") {
+            mutableState.update {
+                it.copy(transferProgress = TransferProgressState("Scanning selected folder", 0L, null))
+            }
+            var lastUpdate = 0L
+            val count = repository.uploadFolder(treeUri, directory) { progress ->
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastUpdate >= 100L || progress.completedFiles >= progress.totalFiles) {
+                    lastUpdate = now
+                    mutableState.update {
+                        it.copy(transferProgress = progress.toUiState("Uploading"))
+                    }
+                }
+            }
+            val refreshed = repository.listFiles(directory)
+            mutableState.update {
+                it.copy(
+                    remoteFiles = refreshed,
+                    statusMessage = "Uploaded $count files from the selected folder to $directory."
+                )
+            }
+        }
+    }
+
     fun requestDownload(path: String) {
         runCatching { RemotePath.normalize(path) }
             .onSuccess { safe -> mutableState.update { it.copy(pendingDownloadPath = safe) } }
@@ -170,8 +198,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
+    fun requestFolderDownload(path: String) {
+        runCatching { RemotePath.normalize(path) }
+            .onSuccess { safe -> mutableState.update { it.copy(pendingDownloadFolderPath = safe) } }
+            .onFailure { error ->
+                mutableState.update { it.copy(statusMessage = error.message ?: "Invalid remote folder path.") }
+            }
+    }
+
     fun cancelPendingDownload() {
         mutableState.update { it.copy(pendingDownloadPath = null) }
+    }
+
+    fun cancelPendingFolderDownload() {
+        mutableState.update { it.copy(pendingDownloadFolderPath = null) }
     }
 
     fun downloadPendingTo(uri: Uri) {
@@ -196,6 +236,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     pendingDownloadPath = null,
                     transferProgress = null,
                     statusMessage = "Saved $fileName to your phone."
+                )
+            }
+        }
+    }
+
+    fun downloadFolderPendingTo(treeUri: Uri) {
+        val path = mutableState.value.pendingDownloadFolderPath ?: return
+        runTask("Preparing folder download…") {
+            mutableState.update {
+                it.copy(transferProgress = TransferProgressState("Scanning STB folder", 0L, null))
+            }
+            var lastUpdate = 0L
+            val count = repository.downloadFolder(path, treeUri) { progress ->
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastUpdate >= 100L || progress.completedFiles >= progress.totalFiles) {
+                    lastUpdate = now
+                    mutableState.update {
+                        it.copy(transferProgress = progress.toUiState("Downloading"))
+                    }
+                }
+            }
+            mutableState.update {
+                it.copy(
+                    pendingDownloadFolderPath = null,
+                    statusMessage = "Saved $count files from $path to your phone."
                 )
             }
         }
@@ -231,7 +296,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshApps() {
         runTask("Reading installed user apps…") {
             val apps = repository.listUserApps()
-            mutableState.update { it.copy(userApps = apps, statusMessage = "Found ${apps.size} user-installed apps.") }
+            mutableState.update { it.copy(userApps = apps, statusMessage = "Found \${apps.size} user-installed apps.") }
         }
     }
 
@@ -279,7 +344,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 task()
             } catch (cancelled: CancellationException) {
                 mutableState.update {
-                    it.copy(statusMessage = "Operation cancelled.", transferProgress = null, pendingDownloadPath = null)
+                    it.copy(
+                        statusMessage = "Operation cancelled.",
+                        transferProgress = null,
+                        pendingDownloadPath = null,
+                        pendingDownloadFolderPath = null
+                    )
                 }
                 throw cancelled
             } catch (error: Exception) {
@@ -306,7 +376,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (modelClass.isAssignableFrom(MainViewModel::class.java)) {
                 return MainViewModel(application) as T
             }
-            throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+            throw IllegalArgumentException("Unknown ViewModel class: \${modelClass.name}")
         }
     }
 }
+
+private fun FolderTransferProgress.toUiState(action: String) = TransferProgressState(
+    label = "$action $currentFile",
+    bytesTransferred = bytesTransferred,
+    totalBytes = totalBytes,
+    completedItems = completedFiles,
+    totalItems = totalFiles
+)

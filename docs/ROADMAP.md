@@ -15,7 +15,7 @@
 
 ## Phase 2 — transfer and installer quality
 - [x] Streaming single-file transfer progress and cancellation.
-- [ ] Folder upload/download with a bounded queue.
+- [x] Folder upload/download with a bounded sequential queue (250 entries, 8 levels).
 - [ ] Resume/retry for interrupted transfers.
 - [ ] Split APK (.apks) installer with bundle validation.
 - [ ] XAPK support including optional OBB payload handling.

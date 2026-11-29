@@ -14,7 +14,9 @@ enum class AppTab(val label: String, val marker: String) {
 data class TransferProgressState(
     val label: String,
     val bytesTransferred: Long,
-    val totalBytes: Long?
+    val totalBytes: Long?,
+    val completedItems: Int? = null,
+    val totalItems: Int? = null
 ) {
     val fraction: Float?
         get() = totalBytes
@@ -40,5 +42,6 @@ data class MainUiState(
     val installProgress: Float = 0f,
     val installStatus: String = "",
     val pendingDownloadPath: String? = null,
+    val pendingDownloadFolderPath: String? = null,
     val pendingUninstallPackage: String? = null
 )

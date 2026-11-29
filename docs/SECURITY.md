@@ -10,6 +10,8 @@ NovaSTB uses ADB only after the STB has already enabled the service and authoriz
 - Remote paths are normalized and traversal outside /sdcard is rejected.
 - The app does not expose an arbitrary shell/terminal screen.
 - Uploads use a random temporary name before a final rename; downloads are staged in the app cache until the remote read succeeds.
+- Folder traversal is limited to 250 entries and 8 nested levels; one transfer runs at a time on the ADB sync connection.
+- Cancelling a folder job stops the queue, cleans the current temporary upload or incomplete downloaded file where possible, and leaves earlier completed files/folders intact.
 - Transfer cancellation attempts best-effort cleanup of temporary remote uploads.
 - Uninstall is limited to packages returned by Package Manager's third-party app list and requires an in-app confirmation.
 - Plain TCP ADB has a separate acknowledgement warning.
