@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "NovaSTB"
-include(":app", ":tvhome")
+include(":app")

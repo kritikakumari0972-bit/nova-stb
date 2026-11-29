@@ -17,24 +17,15 @@ NovaSTB is being built for a Motorola G35 5G phone and the Jio JMSB200A set-top 
 - Show live byte progress for file transfers and allow the current operation to be cancelled.
 - List third-party packages, launch an app, and uninstall a listed user app.
 - Read basic manufacturer, model, Android release and SDK properties.
-- Install the bundled Nova Home TV launcher over the authorized ADB session.
-- Provide a separate Android TV HOME experience with five themes, custom photo wallpaper, ambient animations, focus effects and a grid of launchable TV apps.
-- Build, test and lint both Android apps in GitHub Actions.
+- Build and run path-safety unit tests in GitHub Actions.
 
 Uploads use a temporary remote name and are renamed into place only after the transfer completes. Downloads are first staged in the app cache and copied to the selected destination only after the STB read completes. Folder transfers are bounded to 250 files/folders and 8 nested levels, and use one transfer at a time on the ADB sync connection. A cancelled or failed transfer avoids committing the current partial file, but already completed files and created folders remain; a temporary remote upload can also remain if the connection drops before cleanup.
-
-## Nova Home TV launcher
-
-The repository also builds a separate `com.nova.tvhome` Android TV-style HOME app. NovaSTB bundles its debug APK as an asset and can install it on a connected, already-authorized STB. Nova Home offers Aurora, Ocean, Sunset, Forest and Lavender palettes, a locally selected photo wallpaper, an ambient motion toggle, animated D-pad focus states and a grid of installed Leanback/launcher apps. Theme and wallpaper choices are stored locally on the TV.
-
-The first switch is not fully silent: Android or the STB vendor may require the user to approve Nova Home under Home app / default launcher settings. NovaSTB opens Android's Home settings page where supported and gives manual settings guidance otherwise. Nova Home changes the home screen only; it does not replace the Settings app, notification shade, system navigation, boot animation, OEM system theme or protected vendor UI.
 
 ## What NovaSTB does not do
 
 - It does not enable ADB on the STB, unlock its bootloader, root it, bypass JioOS restrictions or change firmware.
 - It does not access other apps' private data or protected system partitions.
 - It does not guarantee that Google Play Store, Google Play Services, DRM apps or every sideloaded APK will work on JioOS.
-- Nova Home is not guaranteed to become the default launcher on every branded STB. Some firmware blocks third-party HOME apps or hides the default-app setting.
 - It does not yet support split APK bundles (.apks, .apkm, .xapk), OBB expansion data, backups of app-private data or automatic network-wide device scanning.
 - It cannot connect until the STB already exposes an ADB endpoint and the user accepts its authorization prompt on the TV.
 

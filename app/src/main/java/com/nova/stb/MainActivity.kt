@@ -158,7 +158,7 @@ private fun NovaStbScreen(viewModel: MainViewModel) {
             StatusPanel(state, viewModel::cancelCurrentTask)
             when (state.tab) {
                 AppTab.CONNECT -> ConnectScreen(viewModel, state)
-                AppTab.INSTALL -> InstallScreen(viewModel, state) { apkPicker.launch(arrayOf("*/*")) }
+                AppTab.INSTALL -> InstallScreen(state) { apkPicker.launch(arrayOf("*/*")) }
                 AppTab.FILES -> FilesScreen(
                     viewModel = viewModel,
                     state = state,
@@ -406,7 +406,7 @@ private fun ConnectScreen(viewModel: MainViewModel, state: MainUiState) {
 }
 
 @Composable
-private fun InstallScreen(viewModel: MainViewModel, state: MainUiState, chooseApk: () -> Unit) {
+private fun InstallScreen(state: MainUiState, chooseApk: () -> Unit) {
     Panel("Install an APK", "Choose an APK stored on your Motorola phone. NovaSTB streams it to Package Manager over ADB.") {
         Button(
             onClick = chooseApk,
@@ -433,25 +433,7 @@ private fun InstallScreen(viewModel: MainViewModel, state: MainUiState, chooseAp
             )
         }
     }
-    Panel("Nova Home for your TV", "Give a compatible Android TV or Android-based STB a fresh home screen.") {
-        Button(
-            onClick = viewModel::installNovaHome,
-            enabled = state.connected && !state.busy,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = NovaMint,
-                contentColor = Color(0xFF10162A)
-            )
-        ) {
-            Text("Install Nova Home in one tap", fontWeight = FontWeight.Bold)
-        }
-        Text(
-            "Includes five themes, photo wallpaper, animated ambience, focus effects and a grid of installed TV apps. After installation, approve Nova Home as the default Home app on the TV.",
-            color = NovaMuted,
-            fontSize = 11.sp
-        )
-    }
-    Panel("Before installing", "Compatibility still matters.")
+    Panel("Before installing", "Compatibility still matters.") {
         Text("• Prefer Android TV apps with remote-control navigation.", color = NovaMuted, fontSize = 12.sp)
         Text("• Apps requiring Play Services, DRM certification or unsupported hardware may not run on JioOS.", color = NovaMuted, fontSize = 12.sp)
         Text("• Install files only from sources you trust.", color = NovaMuted, fontSize = 12.sp)

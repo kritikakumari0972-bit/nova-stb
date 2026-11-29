@@ -492,30 +492,6 @@ class StbRepository(context: Context) {
         }
     }
 
-    /**
-     * Installs the bundled Nova Home companion on an already-authorized Android TV/STB.
-     * The TV still decides whether the user may select it as the default HOME app.
-     */
-    suspend fun installNovaHome(onProgress: (Float, String) -> Unit): Boolean =
-        withContext(Dispatchers.IO) {
-            val bundledApk = File.createTempFile("nova-home-", ".apk", appContext.cacheDir)
-            try {
-                appContext.assets.open("novahome.apk").use { input ->
-                    bundledApk.outputStream().use { output -> input.copyTo(output) }
-                }
-                require(bundledApk.length() > 0L) {
-                    "Nova Home is missing from this NovaSTB build. Rebuild the combined APK."
-                }
-                requireClient().install.install(bundledApk, flags = listOf("-r")).collect { progress ->
-                    onProgress(progress.percentage, progress.statusText)
-                }
-                val settings = requireClient().shell("am start -a android.settings.HOME_SETTINGS")
-                settings.isSuccess
-            } finally {
-                bundledApk.delete()
-            }
-        }
-
     suspend fun installApk(uri: Uri, onProgress: (Float, String) -> Unit) =
         withContext(Dispatchers.IO) {
             val name = displayName(uri)

@@ -14,9 +14,6 @@ NovaSTB uses ADB only after the STB has already enabled the service and authoriz
 - Cancelling a folder job stops the queue, cleans the current temporary upload or incomplete downloaded file where possible, and leaves earlier completed files/folders intact.
 - Transfer cancellation attempts best-effort cleanup of temporary remote uploads.
 - Uninstall is limited to packages returned by Package Manager's third-party app list and requires an in-app confirmation.
-- Nova Home is installed as a normal user app; it does not request device-owner, root or system privileges.
-- The user must approve any default Home app change in the TV's own settings. NovaSTB does not silently override the OEM launcher.
-- Selected wallpaper photos remain in Nova Home's local app storage/preferences on the TV and are not uploaded by the launcher.
 - Plain TCP ADB has a separate acknowledgement warning.
 - No network port is opened by NovaSTB; the app connects outbound to the address and port entered by the user.
 

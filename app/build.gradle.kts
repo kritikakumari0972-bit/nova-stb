@@ -3,14 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val generatedNovaHomeAssets = layout.buildDirectory.dir("generated/nova-home-assets")
-val bundleNovaHomeApk = tasks.register<Copy>("bundleNovaHomeApk") {
-    dependsOn(":tvhome:assembleDebug")
-    from(project(":tvhome").layout.buildDirectory.file("outputs/apk/debug/tvhome-debug.apk"))
-    into(generatedNovaHomeAssets)
-    rename { "novahome.apk" }
-}
-
 android {
     namespace = "com.nova.stb"
     compileSdk = 36
@@ -26,8 +18,6 @@ android {
         compose = true
         buildConfig = true
     }
-    // Pass a concrete directory to AGP; preBuild below wires the generating task explicitly.
-    sourceSets.getByName("main").assets.srcDir(generatedNovaHomeAssets.get().asFile)
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -37,10 +27,6 @@ android {
         "META-INF/LICENSE*",
         "META-INF/NOTICE*"
     )
-}
-
-tasks.named("preBuild").configure {
-    dependsOn(bundleNovaHomeApk)
 }
 
 kotlin {
