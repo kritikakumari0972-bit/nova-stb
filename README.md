@@ -62,3 +62,9 @@ The stock Jio home screen may draw its own background instead of using Android w
 NovaSTB can set Android's global night mode to **dark**, **light** or **automatic**, and it saves the previous mode for restoration. This only changes apps and system surfaces that honour Android's night-mode configuration; a proprietary Jio home screen may ignore it. The AOSP command 'cmd uimode night' exposes these modes (see the [Android framework command implementation](https://android.googlesource.com/platform/frameworks/base/+/android-9.0.0_r30/services/core/java/com/android/server/UiModeManagerService.java)).
 
 One community-maintained Jio STB guide lists 'com.jio.stbadservice' among startup-promo components. NovaSTB surfaces this only if it is installed, labels it as a candidate, and asks for confirmation before disabling it; this is not an official Jio package guarantee. See the [community package notes](https://github.com/krishnasen2401/jiostb/blob/main/AGENTS.md).
+
+### Experimental stock-wallpaper bridge
+
+The Device tab can send a JPG, PNG or WebP image from the phone to the STB and install a small, non-launcher helper. That helper calls Android's public WallpaperManager API to set the **system wallpaper**. The helper does not become the Home app and does not replace Jio's interface.
+
+This is a best-effort change to Android's wallpaper service, not a promise that Jio's proprietary home screen displays it. If the Jio launcher paints its own background, it may ignore the Android wallpaper. The app checks the helper's result and clearly reports when Android cannot set it. Reset clears the Android system wallpaper back to the device default; it does not restore an earlier custom photo. The selected source image remains on the phone, while NovaSTB removes its temporary STB copy after a successful apply.

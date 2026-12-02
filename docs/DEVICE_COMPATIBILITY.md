@@ -47,3 +47,7 @@ The standard Android wallpaper service may exist while the proprietary Jio home 
 ## Android appearance mode
 
 On Android builds exposing the AOSP UiModeManager shell command, NovaSTB can request dark, light or automatic night mode. The setting affects system UI surfaces and apps that honour Android's night-mode configuration; it does not guarantee that Jio's proprietary home screen changes appearance. A community report for JMSB200A on Android 11 / build 25.1.9 identifies the Jio HOME component as a privileged launcher, so NovaSTB reads the actual HOME component on each connected device rather than assuming it is the generic Android TV launcher. See the [JMSB200A report](https://github.com/udhaykumarbala/cleanyourtv-app/issues/2028).
+
+## Experimental system wallpaper bridge
+
+The phone app can install a separate helper on the STB and invoke Android's WallpaperManager to set the system wallpaper from a photo uploaded by ADB. This does not replace the Home activity. A proprietary Jio launcher may ignore Android's system wallpaper and draw its own background; visual confirmation on each exact firmware is still required. The helper targets the Android 9/11 generation used by the documented JMSB200A family and needs ADB to grant its external-storage runtime permissions during installation.

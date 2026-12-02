@@ -53,5 +53,6 @@ data class MainUiState(
     val nightModeBackupAvailable: Boolean = false,
     val disabledAdPackages: Set<String> = emptySet(),
     val pendingAdPackageDisable: String? = null,
-    val showRebootConfirmation: Boolean = false
+    val showRebootConfirmation: Boolean = false,
+    val showWallpaperResetConfirmation: Boolean = false
 )

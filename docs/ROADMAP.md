@@ -48,3 +48,10 @@
 - [x] Surface the community-reported 'com.jio.stbadservice' candidate only when installed, with explicit review.
 - [ ] Physically verify that JMSB200A's Jio home screen follows Android night mode.
 - [ ] Physically verify the startup promo candidate on the target firmware before considering a preset.
+
+### Stock wallpaper experiment
+- [x] Phone-to-STB image transfer with a size/type limit.
+- [x] Separate non-launcher helper uses Android WallpaperManager API.
+- [x] Verify helper result and clean up the temporary STB image after success.
+- [x] Reset Android system wallpaper to the device default.
+- [ ] Verify visually whether the stock Jio home screen displays Android system wallpaper on JMSB200A firmware.

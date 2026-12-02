@@ -105,6 +105,9 @@ private fun NovaStbScreen(viewModel: MainViewModel) {
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.installApk(uri)
     }
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.applySystemWallpaper(uri)
+    }
     val uploadPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.uploadFile(uri)
     }
@@ -166,7 +169,9 @@ private fun NovaStbScreen(viewModel: MainViewModel) {
                     chooseUploadFolder = { uploadFolderPicker.launch(null) }
                 )
                 AppTab.APPS -> AppsScreen(viewModel, state)
-                AppTab.DEVICE -> DeviceScreen(viewModel, state)
+                AppTab.DEVICE -> DeviceScreen(viewModel, state) {
+                    wallpaperPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+                }
             }
             Text(
                 "NovaSTB Alpha • Phone-first Jio STB companion",
@@ -213,6 +218,26 @@ private fun NovaStbScreen(viewModel: MainViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelDisableAdPackage) { Text("Cancel") }
+            },
+            containerColor = NovaSurface
+        )
+    }
+
+    if (state.showWallpaperResetConfirmation) {
+        AlertDialog(
+            onDismissRequest = viewModel::cancelWallpaperReset,
+            title = { Text("Reset system wallpaper?") },
+            text = {
+                Text(
+                    "This clears the Android system wallpaper and returns to the device default. " +
+                        "It does not restore a previous custom photo."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmWallpaperReset) { Text("Reset wallpaper") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelWallpaperReset) { Text("Cancel") }
             },
             containerColor = NovaSurface
         )
@@ -614,7 +639,11 @@ private fun AppsScreen(viewModel: MainViewModel, state: MainUiState) {
 }
 
 @Composable
-private fun DeviceScreen(viewModel: MainViewModel, state: MainUiState) {
+private fun DeviceScreen(
+    viewModel: MainViewModel,
+    state: MainUiState,
+    chooseWallpaper: () -> Unit
+) {
     Panel("Device details", "Information read using standard, non-root ADB shell properties.") {
         OutlinedButton(
             onClick = viewModel::refreshDeviceInfo,
@@ -771,6 +800,32 @@ private fun DeviceScreen(viewModel: MainViewModel, state: MainUiState) {
             ) {
                 Text("Restore previous appearance")
             }
+        }
+
+        Divider(color = NovaMuted.copy(alpha = 0.2f))
+        Text("Custom system wallpaper", color = NovaMint, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text(
+            "Choose a photo on your phone. NovaSTB sends it to the STB and uses Android's WallpaperManager to set the system wallpaper. This is not a launcher replacement; the Jio home screen may draw its own background and ignore Android wallpaper.",
+            color = NovaMuted,
+            fontSize = 11.sp
+        )
+        Button(
+            onClick = chooseWallpaper,
+            enabled = state.connected && !state.busy,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = NovaPrimary,
+                contentColor = Color(0xFF10162A)
+            )
+        ) {
+            Text("Choose background photo", fontWeight = FontWeight.Bold)
+        }
+        OutlinedButton(
+            onClick = viewModel::requestWallpaperReset,
+            enabled = state.connected && !state.busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Reset wallpaper to device default")
         }
 
         Divider(color = NovaMuted.copy(alpha = 0.2f))

@@ -512,6 +512,117 @@ class StbRepository(context: Context) {
             }
         }
 
+    suspend fun applySystemWallpaper(
+        uri: Uri,
+        onProgress: (bytesDone: Long, totalBytes: Long?) -> Unit
+    ): String = withContext(Dispatchers.IO) {
+        val originalName = displayName(uri)
+        val extension = originalName.substringAfterLast('.', "").lowercase()
+        require(extension in setOf("jpg", "jpeg", "png", "webp")) {
+            "Choose a JPG, PNG or WebP image."
+        }
+        val size = contentSize(uri)
+            ?: throw IOException("Android could not determine this image's file size.")
+        require(size in 1L..MAX_WALLPAPER_BYTES) {
+            "Choose an image that is no larger than 24 MB."
+        }
+
+        val mkdir = requireClient().shell("mkdir -p " + shellQuote(WALLPAPER_REMOTE_DIRECTORY))
+        if (!mkdir.isSuccess) {
+            throw IOException(mkdir.stderrText.ifBlank { "Could not prepare the STB wallpaper folder." })
+        }
+
+        val remoteImage = uploadIntoDirectory(
+            uri,
+            WALLPAPER_REMOTE_DIRECTORY,
+            fileNameOverride = "custom-background.$extension",
+            onProgress = onProgress
+        )
+        installWallpaperBridge()
+        val clearOldStatus = requireClient().shell("rm -f " + shellQuote(WALLPAPER_STATUS_PATH))
+        if (!clearOldStatus.isSuccess) {
+            throw IOException("Could not prepare a fresh wallpaper result.")
+        }
+
+        val launch = requireClient().shell(
+            "am start -W -n " + WALLPAPER_BRIDGE_COMPONENT +
+                " -a " + shellQuote(WALLPAPER_APPLY_ACTION) +
+                " --es image_path " + shellQuote(remoteImage)
+        )
+        if (!launch.isSuccess || launch.stdoutText.contains("Error:", ignoreCase = true)) {
+            throw IOException(
+                launch.stderrText.ifBlank {
+                    launch.stdoutText.ifBlank { "The wallpaper helper could not be started on the STB." }
+                }
+            )
+        }
+
+        val status = requireClient().shell("cat " + shellQuote(WALLPAPER_STATUS_PATH))
+        if (!status.isSuccess) {
+            throw IOException("The STB did not return a wallpaper result. Check the wallpaper helper on the TV.")
+        }
+        val message = status.stdoutText.trim()
+        if (!message.startsWith("APPLIED:")) {
+            throw IOException(message.removePrefix("ERROR:").trim().ifBlank {
+                "Android did not confirm that the system wallpaper was changed."
+            })
+        }
+        val cleanup = cleanupWallpaperFiles()
+        if (cleanup) message else message + " The temporary copy remains in Pictures/NovaSTB because Android refused to remove it."
+    }
+
+    suspend fun clearSystemWallpaper(): String = withContext(Dispatchers.IO) {
+        installWallpaperBridge()
+        val clearOldStatus = requireClient().shell("rm -f " + shellQuote(WALLPAPER_STATUS_PATH))
+        if (!clearOldStatus.isSuccess) {
+            throw IOException("Could not prepare a fresh wallpaper result.")
+        }
+        val launch = requireClient().shell(
+            "am start -W -n " + WALLPAPER_BRIDGE_COMPONENT +
+                " -a " + shellQuote(WALLPAPER_CLEAR_ACTION)
+        )
+        if (!launch.isSuccess || launch.stdoutText.contains("Error:", ignoreCase = true)) {
+            throw IOException(
+                launch.stderrText.ifBlank {
+                    launch.stdoutText.ifBlank { "The wallpaper helper could not be started on the STB." }
+                }
+            )
+        }
+        val status = requireClient().shell("cat " + shellQuote(WALLPAPER_STATUS_PATH))
+        if (!status.isSuccess) {
+            throw IOException("The STB did not return the wallpaper reset result.")
+        }
+        val message = status.stdoutText.trim()
+        if (!message.startsWith("CLEARED:")) {
+            throw IOException(message.removePrefix("ERROR:").trim().ifBlank {
+                "Android did not confirm that the system wallpaper was reset."
+            })
+        }
+        val cleanup = cleanupWallpaperFiles()
+        if (cleanup) message else message + " A temporary image copy remains in Pictures/NovaSTB."
+    }
+
+    private suspend fun cleanupWallpaperFiles(): Boolean {
+        val candidates = listOf("jpg", "jpeg", "png", "webp").map { extension ->
+            shellQuote("$WALLPAPER_REMOTE_DIRECTORY/custom-background.$extension")
+        } + shellQuote(WALLPAPER_STATUS_PATH)
+        val result = requireClient().shell("rm -f " + candidates.joinToString(" "))
+        return result.isSuccess
+    }
+
+    private suspend fun installWallpaperBridge() {
+        val apk = File.createTempFile("novastb-wallpaper-", ".apk", appContext.cacheDir)
+        try {
+            appContext.assets.open(WALLPAPER_BRIDGE_ASSET).use { source ->
+                apk.outputStream().use { target -> source.copyTo(target) }
+            }
+            require(apk.length() > 0L) { "The bundled wallpaper helper is missing or empty." }
+            requireClient().install.install(apk, flags = listOf("-r", "-g")).collect { }
+        } finally {
+            apk.delete()
+        }
+    }
+
     suspend fun listUserApps(): List<String> = withContext(Dispatchers.IO) {
         val result = requireClient().shell("pm list packages -3")
         if (!result.isSuccess) {
@@ -748,6 +859,16 @@ class StbRepository(context: Context) {
         if (!result.isSuccess) {
             throw IOException(result.stderrText.ifBlank { "The STB did not accept the reboot request." })
         }
+    }
+
+    private companion object {
+        const val WALLPAPER_BRIDGE_ASSET = "wallpaperbridge.apk"
+        const val WALLPAPER_BRIDGE_COMPONENT = "com.nova.stb.wallpaperbridge/.MainActivity"
+        const val WALLPAPER_APPLY_ACTION = "com.nova.stb.wallpaper.APPLY"
+        const val WALLPAPER_CLEAR_ACTION = "com.nova.stb.wallpaper.CLEAR"
+        const val WALLPAPER_REMOTE_DIRECTORY = "/sdcard/Pictures/NovaSTB"
+        const val WALLPAPER_STATUS_PATH = "/sdcard/Pictures/NovaSTB/wallpaper-status.txt"
+        const val MAX_WALLPAPER_BYTES = 24L * 1024L * 1024L
     }
 
     private fun requireClient(): AdbClient {

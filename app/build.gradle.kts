@@ -3,6 +3,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val wallpaperBridgeAssetsDir = layout.buildDirectory
+    .dir("generated/wallpaperbridge-assets")
+    .get()
+    .asFile
+
+val bundleWallpaperBridgeApk = tasks.register<Copy>("bundleWallpaperBridgeApk") {
+    dependsOn(":wallpaperbridge:assembleDebug")
+    from(project(":wallpaperbridge").layout.buildDirectory.file("outputs/apk/debug/wallpaperbridge-debug.apk"))
+    into(wallpaperBridgeAssetsDir)
+    rename { "wallpaperbridge.apk" }
+}
+
 android {
     namespace = "com.nova.stb"
     compileSdk = 36
@@ -27,6 +39,12 @@ android {
         "META-INF/LICENSE*",
         "META-INF/NOTICE*"
     )
+}
+
+android.sourceSets.getByName("main").assets.srcDir(wallpaperBridgeAssetsDir)
+
+tasks.named("preBuild").configure {
+    dependsOn(bundleWallpaperBridgeApk)
 }
 
 kotlin {

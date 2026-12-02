@@ -270,6 +270,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun applySystemWallpaper(uri: Uri) {
+        val fileName = repository.displayName(uri)
+        runTask("Sending $fileName to the STB and applying Android wallpaper…") {
+            mutableState.update {
+                it.copy(transferProgress = TransferProgressState("Uploading $fileName", 0L, null))
+            }
+            var lastUpdate = 0L
+            val result = repository.applySystemWallpaper(uri) { done, total ->
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastUpdate >= 100L || (total != null && done >= total)) {
+                    lastUpdate = now
+                    mutableState.update {
+                        it.copy(transferProgress = TransferProgressState("Uploading $fileName", done, total))
+                    }
+                }
+            }
+            mutableState.update {
+                it.copy(
+                    transferProgress = null,
+                    statusMessage = result
+                )
+            }
+        }
+    }
+
+    fun requestWallpaperReset() {
+        mutableState.update { it.copy(showWallpaperResetConfirmation = true) }
+    }
+
+    fun cancelWallpaperReset() {
+        mutableState.update { it.copy(showWallpaperResetConfirmation = false) }
+    }
+
+    fun confirmWallpaperReset() {
+        mutableState.update { it.copy(showWallpaperResetConfirmation = false) }
+        runTask("Resetting the STB's Android system wallpaper…") {
+            val result = repository.clearSystemWallpaper()
+            mutableState.update { it.copy(statusMessage = result) }
+        }
+    }
+
     fun inspectSystemControls() {
         runTask("Inspecting the STB's system interface…") {
             val diagnostics = repository.inspectSystemUi()

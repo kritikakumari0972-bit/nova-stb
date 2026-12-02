@@ -34,3 +34,8 @@ No root escalation, bootloader unlocking, firmware flashing, operator-management
 
 - Android night-mode changes save the previous value on the phone and expose an explicit restore action.
 - The Jio startup-ad service name is community-reported, not OEM-certified; it is only presented when installed and still requires explicit user confirmation.
+
+- The wallpaper helper is a separate non-launcher package installed with the user's ADB authorization; it uses Android's normal wallpaper permission and requests no root access.
+- Wallpaper images are limited to JPG/PNG/WebP and 24 MB, staged under the NovaSTB pictures folder, then removed after successful application. The original phone file is not modified or uploaded anywhere except to the connected STB.
+- The helper rejects paths outside its dedicated Pictures/NovaSTB folder and writes a short status result for NovaSTB to verify.
+- Reset clears the Android system wallpaper to the device default; it is not represented as restoring an earlier photo.
