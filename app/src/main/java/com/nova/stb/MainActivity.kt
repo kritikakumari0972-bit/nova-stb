@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import androidx.compose.runtime.collectAsState
+import com.nova.stb.data.DeviceCompatibility
 import com.nova.stb.data.RemoteEntry
 import com.nova.stb.ui.AppTab
 import com.nova.stb.ui.MainUiState
@@ -174,7 +175,7 @@ private fun NovaStbScreen(viewModel: MainViewModel) {
                 }
             }
             Text(
-                "NovaSTB Alpha • Phone-first Jio STB companion",
+                "NovaSTB Alpha • Phone-first Android TV companion",
                 color = NovaMuted,
                 fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
@@ -654,15 +655,28 @@ private fun DeviceScreen(
         if (info == null) {
             Text("No device information yet.", color = NovaMuted, fontSize = 12.sp)
         } else {
+            val compatibility = DeviceCompatibility.evaluate(info)
             DeviceInfoLine("Manufacturer", info.manufacturer)
             DeviceInfoLine("Model", info.model)
+            DeviceInfoLine("Brand match", compatibility.vendorLabel)
             DeviceInfoLine("Android version", info.androidRelease)
             DeviceInfoLine("SDK level", info.sdk)
+            DeviceInfoLine("Platform", compatibility.platformLabel)
+            DeviceInfoLine("Wireless debugging", compatibility.wirelessDebugging)
+            DeviceInfoLine("Private DNS", compatibility.privateDns)
+            DeviceInfoLine("Wallpaper API", compatibility.wallpaper)
+            Text(
+                "Detected from live build properties, Android TV feature flags and installed package hints. " +
+                    "NovaSTB checks capabilities instead of assuming every model uses the same firmware.",
+                color = NovaMuted,
+                fontSize = 11.sp
+            )
         }
         Divider(color = NovaMuted.copy(alpha = 0.2f))
-        Text("Target device profile: Jio JMSB200A", color = NovaMint, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+        Text("Broad Android TV compatibility", color = NovaMint, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
         Text(
-            "The profile is a label, not a guarantee that every Jio firmware exposes the same settings or ad components.",
+            "Designed for Jio and Airtel Android-based boxes and other Android/Google TV devices. " +
+                "Model-specific controls remain best-effort where manufacturers restrict ADB or system APIs.",
             color = NovaMuted,
             fontSize = 11.sp
         )

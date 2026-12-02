@@ -35,7 +35,7 @@ data class MainUiState(
     val connected: Boolean = false,
     val busy: Boolean = false,
     val transferProgress: TransferProgressState? = null,
-    val statusMessage: String = "Connect your Jio STB on the same trusted Wi-Fi network.",
+    val statusMessage: String = "Connect an Android TV or set-top box on the same trusted Wi-Fi network.",
     val deviceInfo: DeviceInfo? = null,
     val tab: AppTab = AppTab.CONNECT,
     val currentPath: String = "/sdcard",

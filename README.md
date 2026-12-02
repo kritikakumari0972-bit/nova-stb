@@ -1,8 +1,8 @@
 # NovaSTB
 
-**Phone-first Android companion for managing an Android-based set-top box over an already-authorized ADB connection.**
+**Phone-first Android companion for managing Android-based set-top boxes and Android/Google TV devices over an already-authorized ADB connection.**
 
-NovaSTB is being built for a Motorola G35 5G phone and the Jio JMSB200A set-top box. The app is designed to run on the phone itself; it does not require a PC-side ADB executable or desktop companion.
+NovaSTB is designed to run on an Android phone (including the Motorola G35 5G) and target a broad range of Jio and Airtel Android-based boxes, plus other Android/Google TV devices. It identifies device properties and TV feature flags at connection time instead of assuming one model. It does not require a PC-side ADB executable or desktop companion.
 
 ## Alpha 0.1 scope
 
@@ -29,9 +29,11 @@ Uploads use a temporary remote name and are renamed into place only after the tr
 - It does not yet support split APK bundles (.apks, .apkm, .xapk), OBB expansion data, backups of app-private data or automatic network-wide device scanning.
 - It cannot connect until the STB already exposes an ADB endpoint and the user accepts its authorization prompt on the TV.
 
-## Important JMSB200A note
+## Broad device compatibility
 
-Community-maintained Jio STB documentation lists JMSB200A as a model with reported network-ADB support, but the published initial-activation workflow is separate from an ADB client and has PC-oriented steps. NovaSTB intentionally implements the client side only. Do not assume that installing NovaSTB will activate ADB on a stock box.
+NovaSTB targets Android-based Jio and Airtel set-top boxes, Android TV devices and Google TV devices. It reads manufacturer, brand, model, product, build fingerprint, Android TV feature flags and operator-related package hints after a connection, then presents version-aware capability guidance.
+
+There is no honest way to guarantee every model or firmware: some operator boxes disable ADB, require a vendor-only pairing flow, or block system-setting changes. NovaSTB never silently enables debugging, bypasses authorization, roots the box or modifies firmware. Samsung Tizen, LG webOS and other non-Android TV platforms are outside Android ADB support; basic network discovery or TV control would require separate vendor-specific integrations.
 
 ## Build
 

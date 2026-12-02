@@ -22,7 +22,14 @@ data class DeviceInfo(
     val manufacturer: String,
     val model: String,
     val androidRelease: String,
-    val sdk: String
+    val sdk: String,
+    val brand: String = manufacturer,
+    val device: String = "Unknown",
+    val product: String = "Unknown",
+    val buildFingerprint: String = "Unknown",
+    val buildCharacteristics: String = "Unknown",
+    val features: List<String> = emptyList(),
+    val vendorPackageHints: List<String> = emptyList()
 )
 
 data class RemoteEntry(
@@ -116,11 +123,43 @@ class StbRepository(context: Context) {
             }
             return result.stdoutText.trim().ifBlank { "Unknown" }
         }
+
+        suspend fun optionalShell(command: String): String =
+            runCatching {
+                val result = client.shell(command)
+                if (result.isSuccess) result.stdoutText else ""
+            }.getOrDefault("")
+
+        val features = optionalShell("pm list features")
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith("feature:") }
+            .map { it.removePrefix("feature:") }
+            .toList()
+        val vendorPackages = optionalShell("pm list packages")
+            .lineSequence()
+            .map { it.substringAfter("package:", "").trim() }
+            .filter { it.isNotBlank() }
+            .filter {
+                val packageName = it.lowercase()
+                packageName.contains("jio") ||
+                    packageName.contains("airtel") ||
+                    packageName.contains("xstream")
+            }
+            .toList()
+
         return DeviceInfo(
             manufacturer = property("ro.product.manufacturer"),
             model = property("ro.product.model"),
             androidRelease = property("ro.build.version.release"),
-            sdk = property("ro.build.version.sdk")
+            sdk = property("ro.build.version.sdk"),
+            brand = property("ro.product.brand"),
+            device = property("ro.product.device"),
+            product = property("ro.product.name"),
+            buildFingerprint = property("ro.build.fingerprint"),
+            buildCharacteristics = property("ro.build.characteristics"),
+            features = features,
+            vendorPackageHints = vendorPackages
         )
     }
 

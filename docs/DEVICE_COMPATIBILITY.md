@@ -1,19 +1,33 @@
 # Device compatibility
 
-## Target devices
+## Target range
 
-| Device | Intended role | Status |
-| --- | --- | --- |
-| Motorola G35 5G | Host phone running NovaSTB | Android app target; not yet tested on physical hardware |
-| Jio JMSB200A | Remote Android STB | Community reports describe network-ADB support; not tested by this project |
+NovaSTB is a phone-first ADB companion for Android-based operator boxes and Android/Google TV devices. The target range includes:
+
+- Jio Android-based set-top boxes, including JMSB200A where its firmware exposes an authorized ADB endpoint.
+- Airtel Xstream Android TV boxes.
+- Other Android TV and Google TV televisions or streaming boxes that expose user-authorized ADB.
+- Android-based operator boxes from other manufacturers when they expose compatible ADB shell and file-transfer services.
+
+The app does not identify compatibility from a hard-coded model whitelist. After connecting, it reads manufacturer, brand, model, device/product names, build fingerprint, Android version, Android TV feature flags and installed Jio/Airtel package hints. Feature availability is evaluated separately from the detected brand.
+
+## Platform boundaries
+
+| Device platform | NovaSTB support |
+| --- | --- |
+| Android TV / Google TV set-top box with authorized ADB | Target platform; feature support is probed per device |
+| Jio or Airtel Android-based box with authorized ADB | Target platform; operator-specific controls are best-effort |
+| Android smart TV with authorized ADB | Target platform; TV firmware may restrict features |
+| Samsung Tizen / LG webOS / other non-Android TV OS | Not compatible with Android ADB; needs a separate vendor integration |
+| Any box with ADB disabled or blocked | Cannot connect until the owner enables a supported, authorized debugging option |
 
 ## Connection prerequisites
 
 NovaSTB is an ADB client. It does not turn on ADB or establish a first-time trust relationship unless the STB presents a supported ADB pairing or authorization flow.
 
 For TCP mode:
-1. The STB must already have an ADB daemon listening on the entered LAN address and port.
-2. The phone and STB must be able to reach each other on the same trusted network.
+1. The target must already have an ADB daemon listening on its local network address and port.
+2. The phone and target must be able to reach each other on the same trusted network.
 3. The user must accept the ADB RSA authorization prompt on the TV if the device asks for it.
 4. Plain TCP ADB traffic is not encrypted.
 
@@ -21,33 +35,45 @@ For TLS wireless debugging:
 1. The target must expose Android's wireless-debugging pairing service.
 2. Enter the pairing port and six-digit code shown by the target.
 3. After pairing, enter the separate connection port displayed by the target.
+4. Android TV's documented wireless-debugging flow is available on supported Android TV versions; operator firmware may omit or hide it.
 
-Some vendor STB firmware exposes only legacy ADB TCP, not Android's TLS wireless-pairing UI. In that case the TLS flow will not work.
+Some vendor firmware exposes only legacy ADB TCP, while other devices disable ADB entirely. NovaSTB supports only endpoints that the owner has enabled and authorized.
 
-## File access
+## Capability detection
 
-The first release deliberately browses only /sdcard shared storage. ADB permissions and the target Android version determine which entries are visible. App-private directories and protected partitions are outside the feature scope.
+The Device screen reports:
+- Operator/brand match based on build properties and installed package hints; this is an identification hint, not an OEM certification.
+- Android TV status based on TV/Leanback feature flags and build characteristics.
+- Android-version gates for Private DNS, appearance mode, wallpaper service and wireless-debugging pairing.
+- Device-specific data such as firmware fingerprint and security patch when the connected firmware exposes it.
 
-## Validation still required
+An Android API level is only a prerequisite. A vendor may remove a service, restrict shell permissions or replace the home screen, so a feature is not considered verified until the device reports success and the visual/system result is checked.
 
-- Build and CI pass.
-- Install and first-launch on a Motorola G35 5G.
-- Successful user-authorized ADB connection to JMSB200A.
-- Confirm APK install result and package-list refresh.
-- Upload and download a small file, then compare hashes.
-- Check folder navigation, spaces and apostrophes in file names.
-- Confirm app uninstall is limited to third-party packages.
+## Feature expectations and limitations
 
-## Stock-interface customization notes
+- **ADB connection, file transfer, app listing and install/uninstall:** depend on an authorized ADB shell and the permissions granted to the shell user. Some firmware restricts package manager or shared-storage access.
+- **Private DNS ad filtering:** requires Android 9 / API 28 or newer and permission to change the Private DNS settings. It blocks many network ad domains, not every in-app or server-delivered ad.
+- **System appearance mode:** requires compatible Android system commands and vendor permission. Apps and home screens may ignore night mode.
+- **Wallpaper:** requires the standard Android wallpaper service and permission to use it. An operator launcher may draw its own background and ignore the system wallpaper. The helper is experimental and must be tested on each firmware.
+- **Reboot:** requires the connected ADB shell to be allowed to issue the reboot command.
+- **Operator promo detection:** package-name matches are candidates only. NovaSTB does not assume that Jio/Airtel package names are the same across device models or firmware. Changes require explicit confirmation and are reversible where the shell permits.
 
-Private DNS can filter many DNS-resolvable ad and tracker domains on Android-based Jio STBs, but it will not remove every in-app or server-stitched ad. Boot-promo removal depends on identifying the exact package on the running firmware; NovaSTB does not assume package names from another Jio model. Its package action is user-reviewed and reversible, and filters out obvious core components.
+## Known published examples
 
-The standard Android wallpaper service may exist while the proprietary Jio home screen still draws its own background. Detecting the service is not proof that a custom picture can change the original Jio screen. A public OEM interface and physical verification are required before implementing that feature.
+- Airtel's official Xstream Box product page describes an Android TV OS box based on Android 9. This does not certify every later hardware revision or software update.
+- Jio publishes a Jio Set Top Box product description, but operator-specific firmware and ADB availability still need to be checked on the exact box in use.
+- The user's previously discussed Jio JMSB200A is one test target, not the only supported target.
 
-## Android appearance mode
+## Validation matrix
 
-On Android builds exposing the AOSP UiModeManager shell command, NovaSTB can request dark, light or automatic night mode. The setting affects system UI surfaces and apps that honour Android's night-mode configuration; it does not guarantee that Jio's proprietary home screen changes appearance. A community report for JMSB200A on Android 11 / build 25.1.9 identifies the Jio HOME component as a privileged launcher, so NovaSTB reads the actual HOME component on each connected device rather than assuming it is the generic Android TV launcher. See the [JMSB200A report](https://github.com/udhaykumarbala/cleanyourtv-app/issues/2028).
+A device should move from "ADB-connected" to "tested" only after a physical test records its exact model, firmware fingerprint and results for:
+- Connect/reconnect and reboot recovery.
+- Small file upload/download with matching hashes.
+- Folder traversal and transfer.
+- APK install, app launch and uninstall boundaries.
+- Private DNS read/change/restore.
+- Night-mode read/change/restore.
+- Wallpaper bridge apply/reset and a visual check of the original home screen.
+- App/package list and any vendor-specific restrictions.
 
-## Experimental system wallpaper bridge
-
-The phone app can install a separate helper on the STB and invoke Android's WallpaperManager to set the system wallpaper from a photo uploaded by ADB. This does not replace the Home activity. A proprietary Jio launcher may ignore Android's system wallpaper and draw its own background; visual confirmation on each exact firmware is still required. The helper targets the Android 9/11 generation used by the documented JMSB200A family and needs ADB to grant its external-storage runtime permissions during installation.
+A GitHub Actions build or a successful shell command is not a substitute for physical testing on that model.
