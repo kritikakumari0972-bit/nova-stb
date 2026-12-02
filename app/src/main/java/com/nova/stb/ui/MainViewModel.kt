@@ -291,6 +291,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun applyAdBlockingDns() {
         runTask("Applying ad-filtering Private DNS…") {
+            val sdk = mutableState.value.deviceInfo?.sdk?.toIntOrNull()
+                ?: error("Refresh device information before enabling DNS filtering.")
+            require(sdk >= 28) {
+                "Android Private DNS requires Android 9 (API 28) or newer. This STB reports API $sdk."
+            }
             val original = repository.readPrivateDnsConfig()
             if (!systemPreferences.getBoolean(KEY_DNS_BACKUP_SAVED, false)) {
                 systemPreferences.edit()

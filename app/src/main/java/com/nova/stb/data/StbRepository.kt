@@ -600,7 +600,8 @@ class StbRepository(context: Context) {
             .toSet()
 
         val wallpaperOutput = readOutput("service check wallpaper")
-        val wallpaperAvailable = wallpaperOutput.contains("found", ignoreCase = true)
+        val wallpaperAvailable = wallpaperOutput.contains(": found", ignoreCase = true) &&
+            !wallpaperOutput.contains("not found", ignoreCase = true)
 
         SystemUiDiagnostics(
             homeComponent = homeComponent,
