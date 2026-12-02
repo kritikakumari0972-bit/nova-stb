@@ -274,6 +274,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runTask("Inspecting the STB's system interface…") {
             val diagnostics = repository.inspectSystemUi()
             val dns = repository.readPrivateDnsConfig()
+            val nightMode = runCatching { repository.readNightMode() }.getOrNull()
             val disabled = systemPreferences
                 .getStringSet(KEY_DISABLED_AD_PACKAGES, emptySet())
                 .orEmpty()
@@ -282,6 +283,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     systemUiDiagnostics = diagnostics,
                     privateDnsConfig = dns,
                     privateDnsBackupAvailable = systemPreferences.getBoolean(KEY_DNS_BACKUP_SAVED, false),
+                    nightMode = nightMode,
+                    nightModeBackupAvailable = systemPreferences.getBoolean(KEY_NIGHT_MODE_BACKUP_SAVED, false),
                     disabledAdPackages = disabled,
                     statusMessage = "System inspection complete. Review detected components before changing anything."
                 )
@@ -342,6 +345,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     privateDnsConfig = actual,
                     privateDnsBackupAvailable = false,
                     statusMessage = "Previous Private DNS settings restored."
+                )
+            }
+        }
+    }
+
+    fun setSystemNightMode(mode: String) {
+        runTask("Changing the STB's system appearance…") {
+            val sdk = mutableState.value.deviceInfo?.sdk?.toIntOrNull()
+                ?: error("Refresh device information before changing system appearance.")
+            require(sdk >= 28) {
+                "This system appearance control requires Android 9 (API 28) or newer."
+            }
+            val original = repository.readNightMode()
+            if (!systemPreferences.getBoolean(KEY_NIGHT_MODE_BACKUP_SAVED, false)) {
+                systemPreferences.edit()
+                    .putString(KEY_NIGHT_MODE_BACKUP, original)
+                    .putBoolean(KEY_NIGHT_MODE_BACKUP_SAVED, true)
+                    .apply()
+            }
+            repository.setNightMode(mode)
+            val actual = repository.readNightMode()
+            mutableState.update {
+                it.copy(
+                    nightMode = actual,
+                    nightModeBackupAvailable = true,
+                    statusMessage = "Android system appearance set to " + nightModeLabel(actual) + ". The proprietary Jio home screen may not follow this setting."
+                )
+            }
+        }
+    }
+
+    fun restoreSystemNightMode() {
+        runTask("Restoring the previous system appearance…") {
+            require(systemPreferences.getBoolean(KEY_NIGHT_MODE_BACKUP_SAVED, false)) {
+                "NovaSTB has no saved system appearance setting to restore."
+            }
+            val original = systemPreferences.getString(KEY_NIGHT_MODE_BACKUP, "auto").orEmpty()
+            repository.setNightMode(original)
+            systemPreferences.edit()
+                .remove(KEY_NIGHT_MODE_BACKUP)
+                .remove(KEY_NIGHT_MODE_BACKUP_SAVED)
+                .apply()
+            val actual = repository.readNightMode()
+            mutableState.update {
+                it.copy(
+                    nightMode = actual,
+                    nightModeBackupAvailable = false,
+                    statusMessage = "Previous system appearance restored."
                 )
             }
         }
@@ -550,6 +601,14 @@ private const val KEY_DNS_BACKUP_MODE = "private_dns_backup_mode"
 private const val KEY_DNS_BACKUP_HOST = "private_dns_backup_host"
 private const val KEY_DNS_BACKUP_SAVED = "private_dns_backup_saved"
 private const val AD_FILTER_DNS_HOSTNAME = "dns.adguard-dns.com"
+private const val KEY_NIGHT_MODE_BACKUP = "system_night_mode_backup"
+private const val KEY_NIGHT_MODE_BACKUP_SAVED = "system_night_mode_backup_saved"
+
+private fun nightModeLabel(mode: String): String = when (mode) {
+    "yes" -> "dark"
+    "no" -> "light"
+    else -> "automatic"
+}
 
 private fun FolderTransferProgress.toUiState(action: String) = TransferProgressState(
     label = "$action $currentFile",

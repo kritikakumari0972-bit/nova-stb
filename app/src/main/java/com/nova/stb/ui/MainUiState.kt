@@ -49,6 +49,8 @@ data class MainUiState(
     val systemUiDiagnostics: SystemUiDiagnostics? = null,
     val privateDnsConfig: PrivateDnsConfig? = null,
     val privateDnsBackupAvailable: Boolean = false,
+    val nightMode: String? = null,
+    val nightModeBackupAvailable: Boolean = false,
     val disabledAdPackages: Set<String> = emptySet(),
     val pendingAdPackageDisable: String? = null,
     val showRebootConfirmation: Boolean = false

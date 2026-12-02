@@ -728,6 +728,52 @@ private fun DeviceScreen(viewModel: MainViewModel, state: MainUiState) {
         }
 
         Divider(color = NovaMuted.copy(alpha = 0.2f))
+        Text("System appearance", color = NovaMint, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        DeviceInfoLine(
+            "Current system mode",
+            when (state.nightMode) {
+                "yes" -> "Dark"
+                "no" -> "Light"
+                "auto" -> "Automatic"
+                else -> "Not detected"
+            }
+        )
+        Text(
+            "Uses Android's native night-mode setting. Apps and Jio screens that follow Android's system appearance can change; the proprietary home screen may ignore it.",
+            color = NovaMuted,
+            fontSize = 11.sp
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { viewModel.setSystemNightMode("yes") },
+                enabled = state.connected && !state.busy,
+                modifier = Modifier.weight(1f)
+            ) { Text("Dark") }
+            OutlinedButton(
+                onClick = { viewModel.setSystemNightMode("no") },
+                enabled = state.connected && !state.busy,
+                modifier = Modifier.weight(1f)
+            ) { Text("Light") }
+            OutlinedButton(
+                onClick = { viewModel.setSystemNightMode("auto") },
+                enabled = state.connected && !state.busy,
+                modifier = Modifier.weight(1f)
+            ) { Text("Auto") }
+        }
+        if (state.nightModeBackupAvailable) {
+            OutlinedButton(
+                onClick = viewModel::restoreSystemNightMode,
+                enabled = state.connected && !state.busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Restore previous appearance")
+            }
+        }
+
+        Divider(color = NovaMuted.copy(alpha = 0.2f))
         Text("Network ad filtering", color = NovaMint, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         Text(
             "Private DNS can block many ad and tracker domains across the STB. Ads delivered inside the same video stream or from an app's own servers can still appear.",

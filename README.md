@@ -56,3 +56,9 @@ The Device tab can inspect the active Home component and firmware, apply DNS-bas
 DNS filtering reduces ads that use separately resolvable ad domains. It cannot guarantee removal of server-stitched video ads or ads served from the same host as app content. Package-name matches are only candidates, not proof; review the exact package on the running firmware before disabling it. NovaSTB tracks packages it disables and offers a re-enable action.
 
 The stock Jio home screen may draw its own background instead of using Android wallpaper. Detecting the wallpaper service does not prove the OEM screen can be changed. NovaSTB reports service availability but does not advertise a working stock-background picker until a public OEM hook is verified on the exact firmware.
+
+### System appearance and Jio promo detection
+
+NovaSTB can set Android's global night mode to **dark**, **light** or **automatic**, and it saves the previous mode for restoration. This only changes apps and system surfaces that honour Android's night-mode configuration; a proprietary Jio home screen may ignore it. The AOSP command 'cmd uimode night' exposes these modes (see the [Android framework command implementation](https://android.googlesource.com/platform/frameworks/base/+/android-9.0.0_r30/services/core/java/com/android/server/UiModeManagerService.java)).
+
+One community-maintained Jio STB guide lists 'com.jio.stbadservice' among startup-promo components. NovaSTB surfaces this only if it is installed, labels it as a candidate, and asks for confirmation before disabling it; this is not an official Jio package guarantee. See the [community package notes](https://github.com/krishnasen2401/jiostb/blob/main/AGENTS.md).

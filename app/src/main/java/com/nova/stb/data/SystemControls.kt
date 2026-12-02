@@ -23,6 +23,10 @@ data class SystemUiDiagnostics(
  * Core TV components are excluded from the one-at-a-time disable flow.
  */
 internal object SystemPackagePolicy {
+    private val knownJioPromoCandidates = setOf(
+        "com.jio.stbadservice"
+    )
+
     private val candidateSegments = setOf(
         "ads",
         "advertising",
@@ -56,6 +60,7 @@ internal object SystemPackagePolicy {
         if (!PACKAGE_PATTERN.matches(packageName)) return false
         val normalized = packageName.lowercase()
         if (protectedFragments.any(normalized::contains)) return false
+        if (normalized in knownJioPromoCandidates) return true
         val segments = normalized.split('.')
         return segments.any { segment ->
             segment in candidateSegments ||

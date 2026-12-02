@@ -10,6 +10,7 @@ class SystemPackagePolicyTest {
         assertTrue(SystemPackagePolicy.isSafeCandidate("com.jio.bootads"))
         assertTrue(SystemPackagePolicy.isSafeCandidate("com.vendor.promo.service"))
         assertTrue(SystemPackagePolicy.isSafeCandidate("com.example.adservice.client"))
+        assertTrue(SystemPackagePolicy.isSafeCandidate("com.jio.stbadservice"))
     }
 
     @Test

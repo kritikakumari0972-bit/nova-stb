@@ -31,3 +31,6 @@ No root escalation, bootloader unlocking, firmware flashing, operator-management
 - Package disabling is one-at-a-time and user-confirmed. NovaSTB stores only packages it disabled itself and provides a re-enable action.
 - Reboot always requires explicit confirmation.
 - NovaSTB does not rewrite OEM launcher assets or protected system partitions to change a background.
+
+- Android night-mode changes save the previous value on the phone and expose an explicit restore action.
+- The Jio startup-ad service name is community-reported, not OEM-certified; it is only presented when installed and still requires explicit user confirmation.

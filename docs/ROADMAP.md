@@ -42,3 +42,9 @@
 - [x] User-confirmed STB reboot command.
 - [ ] Verify exact boot-promo package identities on physical JMSB200A firmware before offering a preset.
 - [ ] Support stock Jio UI background changes only if a public OEM interface is found and physically verified.
+
+### Appearance and Jio-specific detection
+- [x] Android night-mode selection (dark/light/automatic) with saved restore value.
+- [x] Surface the community-reported 'com.jio.stbadservice' candidate only when installed, with explicit review.
+- [ ] Physically verify that JMSB200A's Jio home screen follows Android night mode.
+- [ ] Physically verify the startup promo candidate on the target firmware before considering a preset.

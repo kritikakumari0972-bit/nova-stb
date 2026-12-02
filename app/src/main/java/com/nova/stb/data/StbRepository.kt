@@ -714,6 +714,35 @@ class StbRepository(context: Context) {
         }
     }
 
+    suspend fun readNightMode(): String = withContext(Dispatchers.IO) {
+        val result = requireClient().shell("cmd uimode night")
+        if (!result.isSuccess) {
+            throw IOException(result.stderrText.ifBlank { "This STB does not expose Android's night-mode service to ADB." })
+        }
+        val output = result.stdoutText.trim()
+        val mode = Regex("""(?i)\b(yes|no|auto)\b""")
+            .findAll(output)
+            .lastOrNull()
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.lowercase()
+            ?: throw IOException("The STB returned an unknown night-mode value: $output")
+        mode
+    }
+
+    suspend fun setNightMode(mode: String) = withContext(Dispatchers.IO) {
+        val safeMode = mode.lowercase()
+        require(safeMode in setOf("yes", "no", "auto")) {
+            "Choose dark, light or automatic appearance."
+        }
+        val result = requireClient().shell("cmd uimode night " + shellQuote(safeMode))
+        if (!result.isSuccess) {
+            throw IOException(result.stderrText.ifBlank { "Android refused to change system appearance." })
+        }
+        val actual = readNightMode()
+        require(actual == safeMode) { "Android did not keep the selected appearance mode." }
+    }
+
     suspend fun rebootDevice() = withContext(Dispatchers.IO) {
         val result = requireClient().shell("reboot")
         if (!result.isSuccess) {
