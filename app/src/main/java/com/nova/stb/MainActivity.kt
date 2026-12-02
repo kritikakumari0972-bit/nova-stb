@@ -196,6 +196,47 @@ private fun NovaStbScreen(viewModel: MainViewModel) {
             containerColor = NovaSurface
         )
     }
+    if (state.pendingAdPackageDisable != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::cancelDisableAdPackage,
+            title = { Text("Disable this possible promo component?") },
+            text = {
+                Text(
+                    "Package: ${state.pendingAdPackageDisable}\n\n" +
+                        "NovaSTB matched its package name to ad/promo-related words, but that is not proof it serves ads. " +
+                        "Only continue if you have verified this exact package is responsible for a promotion on your STB. " +
+                        "The action is reversible from this screen."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmDisableAdPackage) { Text("Disable selected package") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelDisableAdPackage) { Text("Cancel") }
+            },
+            containerColor = NovaSurface
+        )
+    }
+
+    if (state.showRebootConfirmation) {
+        AlertDialog(
+            onDismissRequest = viewModel::cancelReboot,
+            title = { Text("Reboot the STB?") },
+            text = {
+                Text(
+                    "The connected set-top box will restart. Any active playback or app activity will stop. " +
+                        "Reconnect from NovaSTB after the box has finished starting."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmReboot) { Text("Reboot now") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelReboot) { Text("Cancel") }
+            },
+            containerColor = NovaSurface
+        )
+    }
 }
 
 @Composable
@@ -592,10 +633,152 @@ private fun DeviceScreen(viewModel: MainViewModel, state: MainUiState) {
         Divider(color = NovaMuted.copy(alpha = 0.2f))
         Text("Target device profile: Jio JMSB200A", color = NovaMint, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
         Text(
-            "The profile is a label, not a guarantee that every Jio firmware exposes ADB or supports every Android app. Firmware support must be tested on the actual box.",
+            "The profile is a label, not a guarantee that every Jio firmware exposes the same settings or ad components.",
             color = NovaMuted,
             fontSize = 11.sp
         )
+    }
+
+    Panel(
+        "Stock system controls",
+        "Changes apply to the connected STB's existing Android/Jio interface. No replacement launcher is installed."
+    ) {
+        Button(
+            onClick = viewModel::inspectSystemControls,
+            enabled = state.connected && !state.busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Inspect original STB interface")
+        }
+
+        state.systemUiDiagnostics?.let { diagnostics ->
+            DeviceInfoLine("Current Home component", diagnostics.homeComponent)
+            DeviceInfoLine("Foreground package", diagnostics.foregroundPackage)
+            DeviceInfoLine("Security patch", diagnostics.securityPatch)
+            DeviceInfoLine("Firmware build", diagnostics.buildDisplay)
+            DeviceInfoLine(
+                "Android wallpaper service",
+                if (diagnostics.wallpaperServiceAvailable) "Detected" else "Not detected"
+            )
+
+            if (diagnostics.wallpaperServiceAvailable) {
+                Text(
+                    "The Android wallpaper service exists, but this does not prove the stock Jio home screen uses it. " +
+                        "The Jio interface may draw its own protected background. NovaSTB will not claim a system-wide background change until this firmware exposes a working public hook.",
+                    color = NovaMuted,
+                    fontSize = 11.sp
+                )
+            } else {
+                Text(
+                    "This firmware did not report the standard Android wallpaper service. The original UI background cannot currently be changed through a verified public interface.",
+                    color = NovaMuted,
+                    fontSize = 11.sp
+                )
+            }
+
+            Divider(color = NovaMuted.copy(alpha = 0.2f))
+            Text("Possible ad / promo components", color = NovaMint, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                "These names are heuristic matches, not confirmed ad services. Never disable the Home launcher, Settings, System UI, package installer or other core components.",
+                color = NovaMuted,
+                fontSize = 11.sp
+            )
+            val disabledByNova = state.disabledAdPackages
+            val candidates = diagnostics.adPackageCandidates.filterNot { it in disabledByNova }
+            if (candidates.isEmpty()) {
+                Text("No obvious ad/promo package names found. Use DNS filtering below for network-delivered ads.", color = NovaMuted, fontSize = 11.sp)
+            } else {
+                candidates.forEach { packageName ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            packageName,
+                            color = NovaText,
+                            fontSize = 10.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { viewModel.requestDisableAdPackage(packageName) },
+                            enabled = state.connected && !state.busy
+                        ) { Text("Review") }
+                    }
+                }
+            }
+
+            if (disabledByNova.isNotEmpty()) {
+                Divider(color = NovaMuted.copy(alpha = 0.2f))
+                Text("Disabled by NovaSTB", color = NovaMint, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                disabledByNova.sorted().forEach { packageName ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(packageName, color = NovaText, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = { viewModel.reEnableAdPackage(packageName) },
+                            enabled = state.connected && !state.busy
+                        ) { Text("Re-enable") }
+                    }
+                }
+            }
+        }
+
+        Divider(color = NovaMuted.copy(alpha = 0.2f))
+        Text("Network ad filtering", color = NovaMint, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        Text(
+            "Private DNS can block many ad and tracker domains across the STB. Ads delivered inside the same video stream or from an app's own servers can still appear.",
+            color = NovaMuted,
+            fontSize = 11.sp
+        )
+        val dns = state.privateDnsConfig
+        DeviceInfoLine(
+            "Current Private DNS",
+            when {
+                dns == null -> "Not inspected"
+                dns.usesHostname -> dns.hostname
+                dns.mode.isBlank() || dns.mode == "off" -> "Off"
+                else -> dns.mode
+            }
+        )
+        Button(
+            onClick = viewModel::applyAdBlockingDns,
+            enabled = state.connected && !state.busy,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = NovaPrimary,
+                contentColor = Color(0xFF10162A)
+            )
+        ) {
+            Text("Enable ad-filtering DNS", fontWeight = FontWeight.Bold)
+        }
+        if (state.privateDnsBackupAvailable) {
+            OutlinedButton(
+                onClick = viewModel::restorePrivateDns,
+                enabled = state.connected && !state.busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Restore previous DNS settings")
+            }
+        }
+
+        Divider(color = NovaMuted.copy(alpha = 0.2f))
+        Text(
+            "Reboot after changes",
+            color = NovaMint,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp
+        )
+        OutlinedButton(
+            onClick = viewModel::showRebootConfirmation,
+            enabled = state.connected && !state.busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Reboot STB")
+        }
     }
 }
 

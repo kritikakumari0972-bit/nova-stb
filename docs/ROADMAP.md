@@ -34,3 +34,11 @@
 - No firmware replacement, root or bootloader unlock.
 - No bypass of operator management, DRM or app licensing.
 - No claim of Google certification or Play Store compatibility.
+
+### Stock-interface controls
+- [x] Inspect Home component, firmware build, security patch and wallpaper-service availability.
+- [x] DNS ad filtering with saved original settings and restore.
+- [x] Review possible ad/promo package candidates and disable/restore one at a time.
+- [x] User-confirmed STB reboot command.
+- [ ] Verify exact boot-promo package identities on physical JMSB200A firmware before offering a preset.
+- [ ] Support stock Jio UI background changes only if a public OEM interface is found and physically verified.

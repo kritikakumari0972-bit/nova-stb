@@ -2,6 +2,8 @@ package com.nova.stb.ui
 
 import com.nova.stb.data.DeviceInfo
 import com.nova.stb.data.RemoteEntry
+import com.nova.stb.data.PrivateDnsConfig
+import com.nova.stb.data.SystemUiDiagnostics
 
 enum class AppTab(val label: String, val marker: String) {
     CONNECT("Connect", "01"),
@@ -43,5 +45,11 @@ data class MainUiState(
     val installStatus: String = "",
     val pendingDownloadPath: String? = null,
     val pendingDownloadFolderPath: String? = null,
-    val pendingUninstallPackage: String? = null
+    val pendingUninstallPackage: String? = null,
+    val systemUiDiagnostics: SystemUiDiagnostics? = null,
+    val privateDnsConfig: PrivateDnsConfig? = null,
+    val privateDnsBackupAvailable: Boolean = false,
+    val disabledAdPackages: Set<String> = emptySet(),
+    val pendingAdPackageDisable: String? = null,
+    val showRebootConfirmation: Boolean = false
 )

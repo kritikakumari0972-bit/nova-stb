@@ -559,6 +559,167 @@ class StbRepository(context: Context) {
             ?: "selected-file"
     }
 
+    suspend fun inspectSystemUi(): SystemUiDiagnostics = withContext(Dispatchers.IO) {
+        val client = requireClient()
+
+        suspend fun readOutput(command: String): String {
+            val result = client.shell(command)
+            if (!result.isSuccess) return ""
+            return result.stdoutText.trim()
+        }
+
+        val homeOutput = readOutput(
+            "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
+        )
+        val homeComponent = homeOutput.lineSequence()
+            .map(String::trim)
+            .lastOrNull { it.isNotBlank() }
+            ?: "Unavailable"
+
+        val activityOutput = readOutput("dumpsys activity activities")
+        val foregroundPackage = activityOutput.lineSequence()
+            .firstOrNull { it.contains("mResumedActivity") || it.contains("topResumedActivity") }
+            ?.let { line ->
+                Regex("""\bu\d+\s+([A-Za-z0-9_.]+)/""")
+                    .find(line)
+                    ?.groupValues
+                    ?.getOrNull(1)
+            }
+            ?: "Unknown"
+
+        val installedOutput = readOutput("pm list packages")
+        val installedPackages = installedOutput.lineSequence()
+            .map { it.trim().removePrefix("package:") }
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        val disabledOutput = readOutput("pm list packages -d")
+        val disabledPackages = disabledOutput.lineSequence()
+            .map { it.trim().removePrefix("package:") }
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        val wallpaperOutput = readOutput("service check wallpaper")
+        val wallpaperAvailable = wallpaperOutput.contains("found", ignoreCase = true)
+
+        SystemUiDiagnostics(
+            homeComponent = homeComponent,
+            foregroundPackage = foregroundPackage,
+            wallpaperServiceAvailable = wallpaperAvailable,
+            adPackageCandidates = installedPackages
+                .filter(SystemPackagePolicy::isSafeCandidate)
+                .sorted(),
+            disabledPackages = disabledPackages
+                .filter(SystemPackagePolicy::isSafeCandidate)
+                .sorted(),
+            securityPatch = readOutput("getprop ro.build.version.security_patch").ifBlank { "Unknown" },
+            buildDisplay = readOutput("getprop ro.build.display.id").ifBlank { "Unknown" }
+        )
+    }
+
+    suspend fun readPrivateDnsConfig(): PrivateDnsConfig = withContext(Dispatchers.IO) {
+        val modeResult = requireClient().shell("settings get global private_dns_mode")
+        val hostResult = requireClient().shell("settings get global private_dns_specifier")
+        if (!modeResult.isSuccess || !hostResult.isSuccess) {
+            throw IOException("This STB did not allow reading its Private DNS settings.")
+        }
+        PrivateDnsConfig(
+            mode = modeResult.stdoutText.trim().takeUnless { it == "null" }.orEmpty().ifBlank { "off" },
+            hostname = hostResult.stdoutText.trim().takeUnless { it == "null" }.orEmpty()
+        )
+    }
+
+    suspend fun setPrivateDnsConfig(config: PrivateDnsConfig) = withContext(Dispatchers.IO) {
+        val safeMode = config.mode.lowercase()
+        require(safeMode in setOf("off", "opportunistic", "hostname")) {
+            "Unsupported Private DNS mode."
+        }
+        if (safeMode == "hostname") {
+            require(
+                config.hostname.length in 1..253 &&
+                    config.hostname.matches(Regex("[A-Za-z0-9.-]+")) &&
+                    !config.hostname.startsWith('.') &&
+                    !config.hostname.endsWith('.') &&
+                    !config.hostname.contains("..")
+            ) { "Enter a valid Private DNS hostname." }
+        }
+
+        val modeResult = requireClient().shell(
+            "settings put global private_dns_mode " + shellQuote(safeMode)
+        )
+        if (!modeResult.isSuccess) {
+            throw IOException(modeResult.stderrText.ifBlank { "Could not update Private DNS mode." })
+        }
+
+        val hostResult = if (config.hostname.isNotBlank()) {
+            requireClient().shell(
+                "settings put global private_dns_specifier " + shellQuote(config.hostname)
+            )
+        } else {
+            requireClient().shell("settings delete global private_dns_specifier")
+        }
+        if (!hostResult.isSuccess) {
+            throw IOException(hostResult.stderrText.ifBlank { "Could not update Private DNS hostname." })
+        }
+
+        val actual = readPrivateDnsConfig()
+        require(
+            actual.mode.equals(safeMode, ignoreCase = true) &&
+                (safeMode != "hostname" || actual.hostname.equals(config.hostname, ignoreCase = true))
+        ) { "The STB did not keep the requested Private DNS setting." }
+    }
+
+    suspend fun disableAdPackageCandidate(packageName: String) = withContext(Dispatchers.IO) {
+        require(SystemPackagePolicy.isSafeCandidate(packageName)) {
+            "This package is not classified as a safe ad/promo candidate."
+        }
+        val installed = requireClient().shell("pm list packages")
+        require(installed.isSuccess && installed.stdoutText.lineSequence().any {
+            it.trim() == "package:$packageName"
+        }) { "The selected package is not installed on this STB." }
+
+        val disabled = requireClient().shell("pm list packages -d")
+        require(!disabled.stdoutText.lineSequence().any {
+            it.trim() == "package:$packageName"
+        }) { "This package is already disabled; NovaSTB did not disable it." }
+
+        val result = requireClient().shell(
+            "pm disable-user --user 0 " + shellQuote(packageName)
+        )
+        if (!result.isSuccess) {
+            throw IOException(result.stderrText.ifBlank { "Android refused to disable this package." })
+        }
+        val verify = requireClient().shell("pm list packages -d")
+        require(verify.isSuccess && verify.stdoutText.lineSequence().any {
+            it.trim() == "package:$packageName"
+        }) { "Android did not confirm that the package was disabled." }
+    }
+
+    suspend fun enableAdPackage(packageName: String) = withContext(Dispatchers.IO) {
+        require(SystemPackagePolicy.isSafeCandidate(packageName)) {
+            "This package is not in NovaSTB's reversible ad/promo candidate set."
+        }
+        val disabled = requireClient().shell("pm list packages -d")
+        if (!disabled.isSuccess || disabled.stdoutText.lineSequence().none {
+                it.trim() == "package:$packageName"
+            }
+        ) return@withContext
+
+        val result = requireClient().shell(
+            "pm enable --user 0 " + shellQuote(packageName)
+        )
+        if (!result.isSuccess) {
+            throw IOException(result.stderrText.ifBlank { "Android refused to re-enable this package." })
+        }
+    }
+
+    suspend fun rebootDevice() = withContext(Dispatchers.IO) {
+        val result = requireClient().shell("reboot")
+        if (!result.isSuccess) {
+            throw IOException(result.stderrText.ifBlank { "The STB did not accept the reboot request." })
+        }
+    }
+
     private fun requireClient(): AdbClient {
         val client = adbClient
         if (client == null || client.isClosed) throw IOException("Not connected. Connect to the STB first.")

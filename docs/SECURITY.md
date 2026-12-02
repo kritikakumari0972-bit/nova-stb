@@ -24,3 +24,10 @@ Legacy ADB over TCP is not encrypted. Only use it on a trusted private network. 
 ## Out of scope
 
 No root escalation, bootloader unlocking, firmware flashing, operator-management service changes, credential collection or ADB activation exploit is included.
+
+## Stock system controls
+- Private DNS changes save the previous mode and hostname locally on the phone and provide an explicit restore action.
+- Ad/promo package matching is heuristic only. Core launcher, System UI, settings, installer and other protected-name components are excluded.
+- Package disabling is one-at-a-time and user-confirmed. NovaSTB stores only packages it disabled itself and provides a re-enable action.
+- Reboot always requires explicit confirmation.
+- NovaSTB does not rewrite OEM launcher assets or protected system partitions to change a background.

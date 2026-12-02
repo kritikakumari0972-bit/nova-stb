@@ -37,3 +37,9 @@ The first release deliberately browses only /sdcard shared storage. ADB permissi
 - Upload and download a small file, then compare hashes.
 - Check folder navigation, spaces and apostrophes in file names.
 - Confirm app uninstall is limited to third-party packages.
+
+## Stock-interface customization notes
+
+Private DNS can filter many DNS-resolvable ad and tracker domains on Android-based Jio STBs, but it will not remove every in-app or server-stitched ad. Boot-promo removal depends on identifying the exact package on the running firmware; NovaSTB does not assume package names from another Jio model. Its package action is user-reviewed and reversible, and filters out obvious core components.
+
+The standard Android wallpaper service may exist while the proprietary Jio home screen still draws its own background. Detecting the service is not proof that a custom picture can change the original Jio screen. A public OEM interface and physical verification are required before implementing that feature.

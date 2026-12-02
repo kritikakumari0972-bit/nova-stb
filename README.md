@@ -48,3 +48,11 @@ Plain TCP ADB is not encrypted. Use it only on a trusted private LAN, never expo
 ## License
 
 MIT. The ADB protocol dependency is a separate third-party project under its own license; see its repository and artifact metadata.
+
+## Control the original STB interface
+
+The Device tab can inspect the active Home component and firmware, apply DNS-based ad filtering with a saved restore point, review likely promo-package matches, and reboot the connected box after confirmation. The app does not install a replacement launcher.
+
+DNS filtering reduces ads that use separately resolvable ad domains. It cannot guarantee removal of server-stitched video ads or ads served from the same host as app content. Package-name matches are only candidates, not proof; review the exact package on the running firmware before disabling it. NovaSTB tracks packages it disables and offers a re-enable action.
+
+The stock Jio home screen may draw its own background instead of using Android wallpaper. Detecting the wallpaper service does not prove the OEM screen can be changed. NovaSTB reports service availability but does not advertise a working stock-background picker until a public OEM hook is verified on the exact firmware.

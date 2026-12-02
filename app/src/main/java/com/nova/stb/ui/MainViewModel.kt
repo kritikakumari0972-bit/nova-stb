@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.nova.stb.data.FolderTransferProgress
+import com.nova.stb.data.PrivateDnsConfig
 import com.nova.stb.data.RemotePath
 import com.nova.stb.data.StbRepository
 import kotlinx.coroutines.CancellationException
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = StbRepository(application)
+    private val systemPreferences = application.getSharedPreferences("nova_stb_system_controls", 0)
     private val mutableState = MutableStateFlow(MainUiState())
     val state = mutableState.asStateFlow()
     private var activeTask: Job? = null
@@ -268,6 +270,161 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun inspectSystemControls() {
+        runTask("Inspecting the STB's system interface…") {
+            val diagnostics = repository.inspectSystemUi()
+            val dns = repository.readPrivateDnsConfig()
+            val disabled = systemPreferences
+                .getStringSet(KEY_DISABLED_AD_PACKAGES, emptySet())
+                .orEmpty()
+            mutableState.update {
+                it.copy(
+                    systemUiDiagnostics = diagnostics,
+                    privateDnsConfig = dns,
+                    privateDnsBackupAvailable = systemPreferences.getBoolean(KEY_DNS_BACKUP_SAVED, false),
+                    disabledAdPackages = disabled,
+                    statusMessage = "System inspection complete. Review detected components before changing anything."
+                )
+            }
+        }
+    }
+
+    fun applyAdBlockingDns() {
+        runTask("Applying ad-filtering Private DNS…") {
+            val original = repository.readPrivateDnsConfig()
+            if (!systemPreferences.getBoolean(KEY_DNS_BACKUP_SAVED, false)) {
+                systemPreferences.edit()
+                    .putString(KEY_DNS_BACKUP_MODE, original.mode)
+                    .putString(KEY_DNS_BACKUP_HOST, original.hostname)
+                    .putBoolean(KEY_DNS_BACKUP_SAVED, true)
+                    .apply()
+            }
+
+            val filtered = PrivateDnsConfig(
+                mode = "hostname",
+                hostname = AD_FILTER_DNS_HOSTNAME
+            )
+            repository.setPrivateDnsConfig(filtered)
+            val actual = repository.readPrivateDnsConfig()
+            mutableState.update {
+                it.copy(
+                    privateDnsConfig = actual,
+                    privateDnsBackupAvailable = true,
+                    statusMessage = "Ad-filtering DNS is enabled. Some ads may remain in server-delivered video or apps with built-in ads."
+                )
+            }
+        }
+    }
+
+    fun restorePrivateDns() {
+        runTask("Restoring previous Private DNS settings…") {
+            require(systemPreferences.getBoolean(KEY_DNS_BACKUP_SAVED, false)) {
+                "NovaSTB has no saved Private DNS settings to restore."
+            }
+            val original = PrivateDnsConfig(
+                mode = systemPreferences.getString(KEY_DNS_BACKUP_MODE, "off").orEmpty(),
+                hostname = systemPreferences.getString(KEY_DNS_BACKUP_HOST, "").orEmpty()
+            )
+            repository.setPrivateDnsConfig(original)
+            systemPreferences.edit()
+                .remove(KEY_DNS_BACKUP_MODE)
+                .remove(KEY_DNS_BACKUP_HOST)
+                .remove(KEY_DNS_BACKUP_SAVED)
+                .apply()
+            val actual = repository.readPrivateDnsConfig()
+            mutableState.update {
+                it.copy(
+                    privateDnsConfig = actual,
+                    privateDnsBackupAvailable = false,
+                    statusMessage = "Previous Private DNS settings restored."
+                )
+            }
+        }
+    }
+
+    fun requestDisableAdPackage(packageName: String) {
+        val knownCandidates = mutableState.value.systemUiDiagnostics?.adPackageCandidates.orEmpty()
+        if (packageName !in knownCandidates) {
+            mutableState.update { it.copy(statusMessage = "Inspect the STB again before choosing a package.") }
+            return
+        }
+        mutableState.update { it.copy(pendingAdPackageDisable = packageName) }
+    }
+
+    fun cancelDisableAdPackage() {
+        mutableState.update { it.copy(pendingAdPackageDisable = null) }
+    }
+
+    fun confirmDisableAdPackage() {
+        val packageName = mutableState.value.pendingAdPackageDisable ?: return
+        runTask("Disabling selected promo candidate…") {
+            repository.disableAdPackageCandidate(packageName)
+            val updated = systemPreferences
+                .getStringSet(KEY_DISABLED_AD_PACKAGES, emptySet())
+                .orEmpty()
+                .toMutableSet()
+                .apply { add(packageName) }
+            systemPreferences.edit().putStringSet(KEY_DISABLED_AD_PACKAGES, updated).apply()
+
+            val diagnostics = repository.inspectSystemUi()
+            mutableState.update {
+                it.copy(
+                    systemUiDiagnostics = diagnostics,
+                    disabledAdPackages = updated,
+                    pendingAdPackageDisable = null,
+                    statusMessage = "Disabled $packageName for the current Android user. Re-enable it here if anything stops working."
+                )
+            }
+        }
+    }
+
+    fun reEnableAdPackage(packageName: String) {
+        val tracked = systemPreferences
+            .getStringSet(KEY_DISABLED_AD_PACKAGES, emptySet())
+            .orEmpty()
+        if (packageName !in tracked) {
+            mutableState.update { it.copy(statusMessage = "NovaSTB can only restore packages it disabled itself.") }
+            return
+        }
+        runTask("Re-enabling $packageName…") {
+            repository.enableAdPackage(packageName)
+            val updated = tracked.toMutableSet().apply { remove(packageName) }
+            systemPreferences.edit().putStringSet(KEY_DISABLED_AD_PACKAGES, updated).apply()
+            val diagnostics = repository.inspectSystemUi()
+            mutableState.update {
+                it.copy(
+                    systemUiDiagnostics = diagnostics,
+                    disabledAdPackages = updated,
+                    statusMessage = "Re-enabled $packageName."
+                )
+            }
+        }
+    }
+
+    fun showRebootConfirmation() {
+        mutableState.update { it.copy(showRebootConfirmation = true) }
+    }
+
+    fun cancelReboot() {
+        mutableState.update { it.copy(showRebootConfirmation = false) }
+    }
+
+    fun confirmReboot() {
+        mutableState.update { it.copy(showRebootConfirmation = false) }
+        runTask("Sending reboot request to the STB…") {
+            repository.rebootDevice()
+            mutableState.update {
+                it.copy(
+                    connected = false,
+                    deviceInfo = null,
+                    remoteFiles = emptyList(),
+                    userApps = emptyList(),
+                    statusMessage = "The STB accepted the reboot request. Reconnect after it starts again."
+                )
+            }
+        }
+    }
+
     fun installApk(uri: Uri) {
         runTask("Installing APK…") {
             mutableState.update { it.copy(installProgress = 0f, installStatus = "Preparing APK…") }
@@ -382,6 +539,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 }
+
+private const val KEY_DISABLED_AD_PACKAGES = "disabled_ad_packages"
+private const val KEY_DNS_BACKUP_MODE = "private_dns_backup_mode"
+private const val KEY_DNS_BACKUP_HOST = "private_dns_backup_host"
+private const val KEY_DNS_BACKUP_SAVED = "private_dns_backup_saved"
+private const val AD_FILTER_DNS_HOSTNAME = "dns.adguard-dns.com"
 
 private fun FolderTransferProgress.toUiState(action: String) = TransferProgressState(
     label = "$action $currentFile",
