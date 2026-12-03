@@ -11,6 +11,7 @@
 - [x] Remote path safety tests.
 - [ ] Physical test on Motorola G35 5G.
 - [ ] Physical connection test on Jio JMSB200A.
+- [x] Explain ADB-unavailable state and prevent guessed-port troubleshooting.
 - [ ] Successful end-to-end APK install and file round-trip.
 
 ## Phase 2 — transfer and installer quality

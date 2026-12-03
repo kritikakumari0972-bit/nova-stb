@@ -62,7 +62,8 @@ An Android API level is only a prerequisite. A vendor may remove a service, rest
 
 - Airtel's official Xstream Box product page describes an Android TV OS box based on Android 9. This does not certify every later hardware revision or software update.
 - Jio publishes a Jio Set Top Box product description, but operator-specific firmware and ADB availability still need to be checked on the exact box in use.
-- The user's previously discussed Jio JMSB200A is one test target, not the only supported target.
+- The user's reported Jio JMSB200A profile is JioOS 2.0, build `JioSTB-JMSB200A-25.1.9`, security patch `2024-02-05`, kernel `5.4.125`. The user reports that ADB is missing or greyed out. This is a reported profile, not an independently verified firmware capability record. NovaSTB must not guess a port or imply that a connection can be made while the firmware exposes no authorized ADB endpoint.
+- When ADB is unavailable, the app explains the boundary and directs the owner to the operator for a supported debugging option. No remote-management feature is available until an authorized endpoint exists.
 
 ## Validation matrix
 

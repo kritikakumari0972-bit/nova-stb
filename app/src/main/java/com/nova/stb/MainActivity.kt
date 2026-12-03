@@ -470,6 +470,29 @@ private fun ConnectScreen(viewModel: MainViewModel, state: MainUiState) {
             modifier = Modifier.fillMaxWidth()
         ) { Text("Connect securely (TLS)") }
     }
+
+    Panel("ADB is unavailable?", "NovaSTB needs a debugging endpoint that the STB owner or manufacturer has enabled and authorized.") {
+        Text(
+            "Your reported test profile: Jio JMSB200A • JioOS 2.0 • build JioSTB-JMSB200A-25.1.9 • security patch 2024-02-05 • kernel 5.4.125.",
+            color = NovaText,
+            fontSize = 12.sp
+        )
+        Text(
+            "Because ADB is missing or greyed out in your settings, do not guess an IP address or port. A port number alone cannot start an ADB service that the firmware has not exposed.",
+            color = NovaMuted,
+            fontSize = 11.sp
+        )
+        Text(
+            "Without an authorized connection, remote file browsing, APK installation, app management, reboot, Private DNS changes and wallpaper transfer are unavailable. NovaSTB cannot unlock or bypass the operator's debugging restriction.",
+            color = NovaMuted,
+            fontSize = 11.sp
+        )
+        Text(
+            "Next safe check: ask Jio whether this exact build supports an owner-authorized ADB or wireless-debugging option. If Jio confirms one, use only the IP address, pairing port and connection port shown by the box.",
+            color = NovaMint,
+            fontSize = 11.sp
+        )
+    }
 }
 
 @Composable
